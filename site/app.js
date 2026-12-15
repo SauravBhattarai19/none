@@ -1,6 +1,6 @@
 // NEPSE Plan: the whole front end. Reads data/plan.json (built by
 // scripts/build_site.py), data/market.json and data/s/<SYM>.json on demand.
-// Views: #today #portfolio #stocks #stock/<SYM> #market #record #how
+// Views: #today #portfolio #stocks #stock/<SYM> #record #how (the Market page is market/)
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -25,7 +25,6 @@
   const WHY = { stop: "trailing stop", score: "score fell below 50", stance: "stance cut", unrated: "no longer rated" };
 
   let P = null;           // plan.json
-  let MKT = null;         // market.json (lazy)
   const SHARES = {};      // data/s/<SYM>.json cache
   let BY = {};            // symbol -> stocks row
   let charts = [];        // live chart objects of the current view (destroyed on view change)
@@ -40,7 +39,6 @@
     if (!SHARES[sym]) SHARES[sym] = getJSON(`data/s/${encodeURIComponent(sym)}.json`).catch((e) => { delete SHARES[sym]; throw e; });
     return SHARES[sym];
   }
-  async function market() { if (!MKT) MKT = await getJSON("data/market.json"); return MKT; }
 
   // ------------------------------------------------------------------ theme
   function setTheme(t) {
@@ -109,7 +107,7 @@
   function showLast(chart, n, total) { chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, total - n), to: total + 2 }); }
 
   // ------------------------------------------------------------------ router
-  const VIEWS = ["today", "portfolio", "stocks", "stock", "market", "record", "how"];
+  const VIEWS = ["today", "portfolio", "stocks", "stock", "record", "how"];
   function parseHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ""));
     const [v, arg] = h.split("/");
@@ -125,11 +123,11 @@
       const on = a.dataset.v === v || (v === "stock" && a.dataset.v === "stocks");
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const run = { today: renderToday, portfolio: renderPortfolio, stocks: renderStocks, stock: () => renderStock(arg), market: renderMarket, record: renderRecord, how: renderHow }[v];
+    const run = { today: renderToday, portfolio: renderPortfolio, stocks: renderStocks, stock: () => renderStock(arg), record: renderRecord, how: renderHow }[v];
     Promise.resolve(run()).catch((e) => { console.error(e); $("v-" + v).insertAdjacentHTML("afterbegin", `<div class="stale">Could not draw this view: ${esc(e.message)}</div>`); });
     if (v !== "stock") window.scrollTo(0, 0);
   }
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => { if (!legacyHash()) route(); });
 
   $("find").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -440,6 +438,7 @@
     const qs = new URLSearchParams(location.hash.split("?")[1] || "");
     if (qs.get("sec")) { ST.sec = qs.get("sec"); }
     sel.value = ST.sec;
+    renderSectors();
     $("f-q").value = ST.q;
     document.querySelectorAll("#f-r button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.r === ST.r)));
     drawStocks();
@@ -482,7 +481,7 @@
   async function renderStock(sym) {
     sym = (sym || "").toUpperCase();
     const r = BY[sym];
-    if (!r) { $("sk-head").innerHTML = `<h1>${esc(sym || "No share chosen")}</h1><span class="hint">Pick a share from <a href="#stocks">Stocks</a> or the search box.</span>`; ["sk-verdict", "sk-why", "sk-facts", "sk-trades"].forEach((id) => { $(id).innerHTML = ""; }); $("sk-c1").innerHTML = ""; $("sk-c2").innerHTML = ""; return; }
+    if (!r) { $("sk-head").innerHTML = `<h1>${esc(sym || "No share chosen")}</h1><span class="hint">Pick a share from <a href="#stocks">Stocks</a> or the search box.</span>`; ["sk-verdict", "sk-why", "sk-ew", "sk-facts", "sk-trades"].forEach((id) => { $(id).innerHTML = ""; }); $("sk-c1").innerHTML = ""; $("sk-c2").innerHTML = ""; return; }
     const pos = P.portfolio.positions.find((p) => p.s === sym);
     $("sk-head").innerHTML = `<h1>${esc(sym)}</h1><span class="hint">${esc(r.sec)}</span><span class="px">Rs ${fmt(r.close, 2)}</span>${sgn(r.chg, 2)}<span class="hint">close ${fdate(r.last)}</span>${badge(r.rating)}${pos ? '<span class="badge held">in the model portfolio</span>' : ""}`;
 
@@ -494,6 +493,7 @@
     else if (r.rating === "Sell") v = "Bottom half of the market. If you own it, sell at your next monthly review; don't buy.";
     else v = `Not rated: ${esc(r.note || "")}. The plan doesn't hold shares it can't rate.`;
     const rated = P.stocks.filter((x) => fin(x.score)).length;
+    $("sk-ew").innerHTML = "";
     $("sk-verdict").innerHTML = `<div class="verdict-big"><div class="ring ${esc(r.rating.replace(/\s/g, ""))}">${fin(r.score) ? r.score : "–"}</div><div><h2>${esc(r.rating)}</h2><span class="hint">${fin(r.score) ? `better than ${r.score}% of ${rated} rated shares` : ""}</span></div></div><p>${v}</p>` +
       (pos ? `<p class="hint">Stop: <b>${fmt(pos.stop, 2)}</b> (15% under its highest close since buying, ${fmt(pos.peak, 2)}).</p>` : "");
 
@@ -510,6 +510,7 @@
     try { d = await share(sym); } catch (e) { $("sk-c1").innerHTML = '<p class="empty">No price file for this share.</p>'; return; }
     if (parseHash().arg.toUpperCase() !== sym) return;   // user moved on
     drawStockChart(d, pos);
+    renderEw(d);
 
     const tr = d.trades.slice().reverse();
     $("sk-trades").innerHTML = `<div class="card-h"><h2>The model portfolio's trades in ${esc(sym)}</h2><span class="hint">last 3 years · next-open prices, adjusted · after costs</span></div>` +
@@ -549,6 +550,8 @@
     marks.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
     candles.setMarkers(marks.filter((m) => d.d.includes(m.time)));
     if (d.held) candles.createPriceLine({ price: d.held.stop, color: css("--neg"), lineWidth: 1, lineStyle: LC.LineStyle.Dashed, axisLabelVisible: true, title: "stop" });
+    const ew = d.ew && d.ew.deg[ewDegree()];
+    if (ew) ewOverlay(c1, d.d, ew, d.c[n - 1]);
 
     const c2 = mkChart($("sk-c2"), pctScale(0, ""));
     const sc = {};
@@ -593,6 +596,83 @@
       rec.tools.load();
     }
   }
+  // ------------------------------------------------------------------ Elliott waves (Stock view)
+  // Counts come from scripts/elliott.py via build_site.py: d.ew (this share) and
+  // P.elliott (degrees, state names and the walk-forward evidence per state).
+  const EW_KEY = "np-ew";
+  const EW_NAME = { minor: "Minor", intermediate: "Intermediate", primary: "Primary" };
+  function ewDegree() { try { return localStorage.getItem(EW_KEY) || "intermediate"; } catch (e) { return "intermediate"; } }
+  function ewText(state) {
+    const n = +state[0], trend = state[1] === "u" ? "rise" : "fall";
+    return n <= 5 ? `Wave ${n} of a five-wave ${trend}` : `Wave ${"ABC"[n - 6]} of the pullback after a five-wave ${trend}`;
+  }
+  function ewNext(c) {
+    const n = +c.state[0], up = c.state[1] === "u";
+    const word = (u) => (u ? "up" : "down");
+    if (n === 2) return `wave 3 ${word(up)} should follow`;
+    if (n === 3) return `wave 3 still running ${word(up)}`;
+    if (n === 4) return `one more leg ${word(up)} (wave 5) expected`;
+    if (n === 5) return "the trend is in its last leg";
+    if (n === 6) return `a ${word(!up)}ward correction is under way`;
+    if (n === 7) return `wave C ${word(!up)} should follow`;
+    return `the correction's last leg ${word(!up)}; a new trend ${word(up)} would start after it`;
+  }
+  // a zigzag through the swing points (interpolated on every session so panes stay in sync) with wave labels
+  function ewOverlay(chart, days, ew, close) {
+    const pos = {};
+    days.forEach((t, i) => { pos[t] = i; });
+    const pts = ew.pts.filter((p) => p[0] in pos).map((p) => [pos[p[0]], p[1], p[2]]);
+    if (pts.length < 2) return;
+    const last = days.length - 1;
+    if (pts[pts.length - 1][0] < last) pts.push([last, close, ""]);
+    const v = new Array(days.length).fill(null);
+    for (let k = 1; k < pts.length; k++) {
+      const [i0, y0] = pts[k - 1], [i1, y1] = pts[k];
+      for (let i = i0; i <= i1; i++) v[i] = y0 + ((y1 - y0) * (i - i0)) / Math.max(1, i1 - i0);
+    }
+    const col = css("--s3");
+    const zz = chart.addLineSeries({ color: col, lineWidth: 1.5, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    zz.setData(days.map((t, i) => (v[i] == null ? { time: t } : { time: t, value: v[i] })));
+    zz.setMarkers(pts.filter((p) => p[2]).map(([i, y, lab], k, arr) => {
+      const prev = pts[pts.findIndex((q) => q[0] === i) - 1], next = pts[pts.findIndex((q) => q[0] === i) + 1];
+      const high = (prev ? y > prev[1] : true) && (next ? y > next[1] : true);
+      return { time: days[i], position: high ? "aboveBar" : "belowBar", shape: "circle", color: col, size: 0.6, text: lab };
+    }));
+    if (ew.target != null) zz.createPriceLine({ price: ew.target, color: col, lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: true, title: "wave target" });
+    zz.createPriceLine({ price: ew.invalid, color: css("--ink-3"), lineWidth: 1, lineStyle: LC.LineStyle.Dotted, axisLabelVisible: true, title: "count invalid" });
+  }
+  // share-days tested at one degree (every state, up or down)
+  function ewSamples(deg) {
+    const b = P.elliott && P.elliott.evidence[deg] && P.elliott.evidence[deg].bias;
+    return b ? ["1", "0", "-1"].reduce((t, k) => t + (b[k] && b[k].all ? b[k].all.n : 0), 0) : null;
+  }
+  function renderEw(d) {
+    const box = $("sk-ew"), E = P.elliott;
+    if (!E || !d.ew) { box.innerHTML = '<h3>Elliott wave count</h3><p class="hint">No count: too little history or no clear swings yet.</p>'; return; }
+    const cur = ewDegree();
+    const ev = (deg, st) => (E.evidence[deg] && E.evidence[deg].states[st] ? E.evidence[deg].states[st].all : null);
+    const b = E.evidence[cur] && E.evidence[cur].bias;
+    const rows = Object.entries(d.ew.deg).map(([deg, c]) => {
+      const a = ev(deg, c.state);
+      return `<tr class="${deg === cur ? "on" : ""}" data-deg="${deg}" style="cursor:pointer"><td><b>${EW_NAME[deg]}</b><span class="sub" style="white-space:normal">${esc(ewText(c.state))}: ${esc(ewNext(c))}</span></td>` +
+        `<td class="n">${c.target == null ? "–" : fmt(c.target, 2)}<span class="sub">invalid ${fmt(c.invalid, 2)}</span></td>` +
+        `<td class="n">${a && a.x60 != null ? sgn(a.x60, 1) : "–"}<span class="sub">${a && a.hit != null ? `target first ${fmt(a.hit, 0)}%` : ""}</span></td></tr>`;
+    }).join("");
+    box.innerHTML = `<h3>Elliott wave count <span class="hint">experimental · rules-based</span></h3>
+      <div class="seg" id="ew-deg" role="group" aria-label="Waves on the chart" style="margin:6px 0 8px">${["off", "minor", "intermediate", "primary"].map((k) => `<button type="button" data-deg="${k}" aria-pressed="${k === cur}">${k === "off" ? "Off" : EW_NAME[k]}</button>`).join("")}</div>
+      <div class="tbl-wrap"><table class="tbl" id="ew-t"><thead><tr><th>Degree</th><th class="n">Target</th><th class="n">History</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin-top:8px">History: how shares did over the next 60 sessions against all shares, from the next open, whenever a share was in the same state (${E.eval_from.slice(0, 4)}–now, ${fmt(ewSamples(cur), 0)} share-days tested), and how often the target came before the invalidation level within ${E.target_window} sessions.` +
+      (b ? ` Overall at this degree, counts pointing up were followed by <b>${sgn(b["1"].all.x60, 1)}</b> and counts pointing down by <b>${sgn(b["-1"].all.x60, 1)}</b>: a weak guide, so the score above stays the plan's signal.` : "") + `</p>`;
+    const pick = (e) => {
+      const el = e.target.closest("[data-deg]");
+      if (!el) return;
+      try { localStorage.setItem(EW_KEY, el.dataset.deg); } catch (err) { /* private mode */ }
+      route();
+    };
+    $("ew-deg").onclick = pick;
+    $("ew-t").onclick = pick;
+  }
+
   function hexA(hex, a) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
     if (!m) return hex;
@@ -600,62 +680,14 @@
     return `rgba(${v >> 16},${(v >> 8) & 255},${v & 255},${a})`;
   }
 
-  // ------------------------------------------------------------------ MARKET
-  async function renderMarket() {
-    const m = await market();
-    if (parseHash().v !== "market") return;
-    const n = m.d.length;
-    const c1 = mkChart($("mk-c1"));
-    const up = css("--up"), down = css("--down");
-    const cs = c1.addCandlestickSeries({ upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false });
-    cs.setData(m.d.map((t, i) => (fin(m.c[i]) ? { time: t, open: fin(m.o[i]) ? m.o[i] : m.c[i], high: fin(m.h[i]) ? Math.max(m.h[i], m.c[i]) : m.c[i], low: fin(m.l[i]) ? Math.min(m.l[i], m.c[i]) : m.c[i], close: m.c[i] } : { time: t })));
-
-    const pctArr = (a) => a.map((v) => (fin(v) ? v * 100 : null));
-    // the plan's stance: share of money in shares, a stepped area 0..100%
-    const c0 = mkChart($("mk-c0"), pctScale());
-    const st = c0.addAreaSeries({ lineColor: css("--s1"), topColor: hexA(css("--s1"), 0.4), bottomColor: hexA(css("--s1"), 0.08), lineWidth: 2, lineType: LC.LineType.WithSteps, priceLineVisible: false, priceFormat: pctFmt(), autoscaleInfoProvider: fixedRange(0, 100) });
-    const stance = pctArr(m.stance);
-    st.setData(line(m.d, stance));
-
-    const c2 = mkChart($("mk-c2"), pctScale());
-    const cols = [css("--s1"), css("--s2"), css("--s3")];
-    const mfs = P.rules.mf.map((w, k) => {
-      const s = c2.addLineSeries({ color: cols[k], lineWidth: k ? 1.5 : 2, priceLineVisible: false, lastValueVisible: k === 0, priceFormat: pctFmt(), autoscaleInfoProvider: fixedRange(15, 85) });
-      s.setData(line(m.d, pctArr(m["mf" + w])));
-      return s;
-    });
-    for (const v of [P.rules.on, P.rules.off]) mfs[0].createPriceLine({ price: v * 100, color: css("--ink-3"), lineWidth: 1, lineStyle: LC.LineStyle.Dashed, axisLabelVisible: false });
-    const c3 = mkChart($("mk-c3"), pctScale());
-    const br = c3.addLineSeries({ color: css("--s1"), lineWidth: 2, priceLineVisible: false, priceFormat: pctFmt(), autoscaleInfoProvider: fixedRange(0, 100) });
-    br.setData(line(m.d, pctArr(m.pab50)));
-    br.createPriceLine({ price: 50, color: css("--ink-3"), lineWidth: 1, lineStyle: LC.LineStyle.Dashed, axisLabelVisible: false });
-    const at = (arr) => (t) => { const i = idx[t]; return i == null ? null : arr[i]; };
-    const idx = {};
-    m.d.forEach((t, i) => { idx[t] = i; });
-    const mf0 = pctArr(m["mf" + P.rules.mf[0]]), pab = pctArr(m.pab50);
-    syncPanes([{ chart: c1, series: cs, value: at(m.c) }, { chart: c0, series: st, value: at(stance) }, { chart: c2, series: mfs[0], value: at(mf0) }, { chart: c3, series: br, value: at(pab) }]);
-    const lg = $("mk-lg");
-    const legend = (i) => {
-      if (i == null || i < 0) i = n - 1;
-      const lv = Math.round((m.stance[i] || 0) * 3);
-      lg.innerHTML = `<span><b>${fdate(m.d[i])}</b></span><span>NEPSE <b>${fmt(m.c[i], 2)}</b></span>` +
-        `<span><i class="sq" style="background:${lvColor(lv)}"></i>in shares <b>${Math.round((m.stance[i] || 0) * 100)}%</b></span>` +
-        P.rules.mf.map((w, k) => `<span><i style="background:${cols[k]}"></i>${w}-session <b>${fmt((m["mf" + w][i] || 0) * 100, 0)}%</b></span>`).join("") +
-        `<span>above 50-day <b>${fmt(pab[i], 0)}%</b></span><span>rising/falling ${m.adv[i]}/${m.dec[i]}</span>`;
-    };
-    legend(null);
-    for (const c of [c1, c0, c2, c3]) c.subscribeCrosshairMove((e) => legend(e && e.time ? idx[e.time] : null));
-    const setRange = (k) => { showLast(c1, k, n); document.querySelectorAll("#mk-range button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === k))); };
-    $("mk-range").onclick = (e) => { const b = e.target.closest("button"); if (b) setRange(+b.dataset.n); };
-    setRange(750);
-
-    // sectors
+  // ------------------------------------------------------------------ sectors (Stocks view)
+  function renderSectors() {
     $("sec-t").innerHTML = `<thead><tr><th>Sector</th><th class="n">Rated</th><th>Average score</th><th class="n">Buy</th><th class="n">Sell</th><th class="n">1M</th><th class="n">3M</th><th class="n">Above 50-day</th><th>Best-scored</th></tr></thead><tbody>` +
       P.sectors.map((s) => `<tr data-sec="${esc(s.sec)}" style="cursor:pointer"><td class="sym">${esc(s.sec)}</td><td class="n">${s.n}</td><td>${scorebar(s.score)}</td><td class="n">${s.buy}</td><td class="n">${s.sell}</td><td class="n">${sgn(s.r20)}</td><td class="n">${sgn(s.r60)}</td><td class="n">${s.above50}%</td><td>${s.top.map(symLink).join(", ")}</td></tr>`).join("") + "</tbody>";
   }
   $("sec-t").addEventListener("click", (e) => {
     const tr = e.target.closest("tr[data-sec]");
-    if (tr && !e.target.closest("a")) { ST.sec = tr.dataset.sec; ST.r = ""; location.hash = "#stocks"; }
+    if (tr && !e.target.closest("a")) { ST.sec = tr.dataset.sec; ST.r = ""; renderStocks(); window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
 
   // ------------------------------------------------------------------ TRACK RECORD
@@ -728,6 +760,19 @@
 
     // live record
     const L = P.live;
+    // robustness: the record re-run with other model seeds, and one change at a time (scripts/robustness.py)
+    const Rb = P.robustness, rb = $("rec-robust");
+    rb.hidden = !(Rb && Rb.spread);
+    if (Rb && Rb.spread) {
+      const sp = Rb.spread, split = +(Rb.split || "2021").slice(0, 4);
+      const row = (lab, r, cls = "") => `<tr class="${cls}"><td>${lab}</td><td class="n">${fmt(r.cagr)}%</td><td class="n neg">${fmt(r.maxdd, 0)}%</td><td class="n">${sgn(r.early)}</td><td class="n">${sgn(r.late)}</td><td class="n">${r.trades}</td></tr>`;
+      rb.innerHTML = `<div class="card-h"><h2>How much of this is luck?</h2><span class="hint">the whole walk-forward record re-run · data to ${fdate(Rb.data_to)}</span></div>
+        <p>The stock model has a random element (which training rows it holds back to decide when to stop learning). Re-running the whole record ${Rb.n_seeds} times, each with a different random seed: the middle run made <b>${fmt(sp.cagr.median)}% a year</b>, the middle 80% of runs ${fmt(sp.cagr.p10)}% to ${fmt(sp.cagr.p90)}% (all runs ${fmt(sp.cagr.min)}% to ${fmt(sp.cagr.max)}%); the worst fall was ${fmt(sp.maxdd.median, 0)}% in the middle run (${fmt(sp.maxdd.min, 0)}% to ${fmt(sp.maxdd.max, 0)}%). Read the plan's ${fmt(s.plan.cagr)}% with that error bar.</p>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Run</th><th class="n">A year</th><th class="n">Worst fall</th><th class="n">${esc(String(Rb.from || "").slice(0, 4))}–${split - 1}</th><th class="n">${split} on</th><th class="n">Trades</th></tr></thead><tbody>` +
+        (Rb.seed0 ? row("The plan (seed 0)", Rb.seed0, "on") : "") + Rb.variants.map((v) => row(esc(v.label), v)).join("") +
+        `</tbody></table></div><p class="foot-note">Each variant changes one thing and keeps the rest of the plan. They are here to show what the result depends on, not to pick the best one: the plan's rules stay as they are, because choosing the best row after the fact would only fit the past.</p>`;
+    }
+
     $("rec-live").innerHTML = `<div class="card-h"><h2>Live record</h2><span class="hint">what the plan said each day, saved as it happened (data/plan-log.csv) · hindsight can't touch it</span></div>` +
       (L.rows && L.rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th class="n">Invested</th><th class="n">NEPSE</th><th>Held</th><th>Sell</th><th>Buy</th></tr></thead><tbody>` +
         L.rows.slice().reverse().slice(0, 30).map((r) => `<tr><td>${fdate(r.date)}</td><td class="n">${Math.round(r.invested * 100)}%</td><td class="n">${fmt(r.nepse, 2)}</td><td style="white-space:normal">${r.holdings.map(symLink).join(", ") || '<span class="hint">cash</span>'}</td><td>${r.sell.map((x) => symLink(x.split(":")[0])).join(", ")}</td><td>${r.buy.map(symLink).join(", ")}</td></tr>`).join("") +
@@ -739,6 +784,42 @@
   }
 
   // ------------------------------------------------------------------ HOW IT WORKS
+  // The Elliott wave section: the rules and their walk-forward record, from plan.json (data/research/elliott.json).
+  function howEw() {
+    const E = P.elliott;
+    if (!E || !E.evidence) return "";
+    const degs = Object.keys(E.evidence);
+    const cell = (b) => (b && fin(b.x60) ? sgn(b.x60) : "–");
+    const rows = degs.map((d) => {
+      const b = E.evidence[d].bias;
+      return `<tr><td>${EW_NAME[d] || esc(d)}</td><td class="n">${cell(b["1"].all)}</td><td class="n">${cell(b["-1"].all)}</td>` +
+        `<td class="n">${cell(b["1"].early)} / ${cell(b["-1"].early)}</td><td class="n">${cell(b["1"].late)} / ${cell(b["-1"].late)}</td></tr>`;
+    }).join("");
+    // states that pointed the same way, by at least 1 point, in both halves
+    const steady = [];
+    for (const d of degs) {
+      for (const [k, v] of Object.entries(E.evidence[d].states)) {
+        const a = v.early && v.early.x60, b = v.late && v.late.x60;
+        if (fin(a) && fin(b) && Math.sign(a) === Math.sign(b) && Math.min(Math.abs(a), Math.abs(b)) >= 1 && v.all.n >= 1000)
+          steady.push({ d, k, a, b, n: v.all.n });
+      }
+    }
+    steady.sort((p, q) => Math.abs(q.a + q.b) - Math.abs(p.a + p.b));
+    const split = (E.split || "2021").slice(0, 4), ev = E.evaluated || {};
+    return `
+      <h2 id="how-ew">Elliott waves (experimental, not part of the plan)</h2>
+      <p>The Stock and Market charts can draw an Elliott wave count at three sizes of swing (minor, intermediate, primary). It is made by fixed rules, the same for every share, using only prices known on the day:</p>
+      <ol>
+        <li><b>Swings.</b> A swing ends when the close turns back by more than a set amount from its extreme. The amount follows each share's own volatility (a typical 20-session move over the last two years) times the degree's multiplier, so a calm bank and a jumpy hydropower share get comparable swings. The newest swing is still live.</li>
+        <li><b>Patterns.</b> The last swings are tested as a five-wave move (1–5) or a five-wave move followed by an A-B-C pullback, up or down. Elliott's hard rules must hold (wave 2 never undoes all of wave 1, wave 3 is never the shortest, wave 4 stays out of wave 1's range, B doesn't pass the start of A). Survivors are scored by the usual Fibonacci ratios and the alternation of waves 2 and 4, measured in % terms; the best count is drawn.</li>
+        <li><b>What it implies.</b> Each count gives a direction, a target (e.g. wave 3 = 1.618 × wave 1) and the price that would prove it wrong.</li>
+      </ol>
+      <p>The same rules were run on ${ev.step === 1 ? "every session" : `every ${ev.step || 5}th session`} since ${esc((E.eval_from || "2014").slice(0, 4))} for every share${fin(ewSamples(degs[0])) ? ` (${fmt(ewSamples(degs[0]), 0)} share-days at each degree)` : ""}. Average return over the next 60 sessions compared with the average share that day, when the count pointed up vs down:</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Degree</th><th class="n">Count up</th><th class="n">Count down</th><th class="n">Before ${split}: up / down</th><th class="n">${split} on: up / down</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p>If the counts had an edge, "count up" would be clearly above "count down" in both periods. It isn't: the differences are fractions of a percent and change sign. That is why the plan doesn't use them.${steady.length ? ` A few states did point the same way in both periods: ${steady.slice(0, 5).map((x) => `${EW_NAME[x.d] || x.d} ${esc(ewText(x.k).toLowerCase())} (${sgn(x.a)} then ${sgn(x.b)})`).join("; ")}. The table on each share's page shows its state's record.` : ""} Use the count as a map of the swings and of the levels that matter, not as a buy or sell signal.</p>
+`;
+  }
+
   function renderHow() {
     const r = P.rules, R = P.record, s = R.summary;
     $("how").innerHTML = `
@@ -755,7 +836,7 @@
       <ul>
         <li><b>Timing the market by money flow was the most reliable gain.</b> For every way of picking shares we tried, holding cash while money flow was weak raised the return and roughly halved the worst fall (from about −55% to about −25%). Nearby settings (10 to 20 sessions, a 3 to 8 point dead band) all gave similar results, so the rule isn't a lucky fit.</li>
         <li><b>On NEPSE, no single reading picks winners reliably</b>: textbook momentum worked in 2013–2016 and stopped after 2018; low volatility helps in falling markets and hurts in rallies. Blending a few plain readings with a model that knows the market's state was steadier than any one of them.</li>
-        <li><b>Rules we dropped:</b> Elliott waves, crossovers and most chart patterns didn't beat the average share in out-of-sample tests; very short holds (under a month) lost their edge to trading costs.</li>
+        <li><b>Rules we dropped:</b> Elliott waves (see below), crossovers and most chart patterns didn't beat the average share in out-of-sample tests; very short holds (under a month) lost their edge to trading costs.</li>
         <li><b>Spreading the money costs some return.</b> In the Dec 2026 study, 5 bigger slots or no sector limit made more (about 26–28% a year, in both halves of the period) with a similar worst fall. The plan keeps ${r.slots} slots and at most ${r.sector_cap} per sector on purpose: a concentrated portfolio's result rests on a few shares or one sector. <code>scripts/plan_study.py</code> in the repository re-runs every comparison.</li>
       </ul>
       <p>Since ${fdate(R.from)} the rules made <b>${fmt(s.plan.cagr)}% a year</b> with a worst fall of <b>${fmt(s.plan.maxdd, 0)}%</b>. The same share picks, always fully invested, made ${fmt(s.always.cagr)}% (worst fall ${fmt(s.always.maxdd, 0)}%), and the NEPSE index ${fmt(s.nepse.cagr)}% (worst fall ${fmt(s.nepse.maxdd, 0)}%). See the <a href="#record">track record</a> for every year and every trade.</p>
@@ -770,6 +851,7 @@
         <li><b>The past is not the future.</b> The live record on the Track record page is the honest test: it is saved every day and never rewritten.</li>
       </ul>
 
+${howEw()}
       <h2>Every day, in two minutes</h2>
       <ol>
         <li>Open <a href="#today">Today</a>: read the stance and the "Do this" box.</li>
@@ -779,7 +861,28 @@
   }
 
   // ------------------------------------------------------------------ boot
+  // "#market" (this site until Dec 2026) and the earlier site's "#key=value" hashes:
+  // breadth keys open the Market page, "v=stock&q=SYM" opens that share here,
+  // anything else Today.
+  function legacyHash() {
+    const h = location.hash.slice(1);
+    if (h === "market" || h.startsWith("market/")) { location.replace("market/"); return true; }
+    if (!h.includes("=") || VIEWS.includes(h.split(/[/?]/)[0])) return false;
+    const p = new URLSearchParams(h), v = p.get("v");
+    if (v === "stock" && p.get("q")) { location.replace("#stock/" + encodeURIComponent(p.get("q").toUpperCase())); return false; }
+    const breadthKeys = ["mf", "deb", "adl", "s", "adj", "r", "ma", "p", "sec", "sig", "per"];
+    if (v === "market" || (!v && breadthKeys.some((k) => p.has(k)))) {
+      p.delete("v"); p.delete("q");
+      const rest = p.toString();
+      location.replace("market/" + (rest ? "#" + rest : ""));
+      return true;
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+    return false;
+  }
+
   async function boot() {
+    if (legacyHash()) return;
     try {
       P = await getJSON("data/plan.json");
     } catch (e) {

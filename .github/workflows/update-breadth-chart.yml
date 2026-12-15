@@ -6,12 +6,14 @@ on:
     workflows: ["update-companies-data"]
     types: [completed]
     branches: [main]
-  # Redeploy when the site or the scripts behind it change.
+  # Redeploy when the site or the scripts behind it change, or when the HPC
+  # research job (hpc/daily.sh) pushes new Elliott / robustness results.
   push:
     branches: [main]
     paths:
       - "site/**"
       - "scripts/**"
+      - "data/research/**"
       - ".github/workflows/update-breadth-chart.yml"
   workflow_dispatch:
 

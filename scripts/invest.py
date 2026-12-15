@@ -254,6 +254,12 @@ def model_rows(L, M):
     for k in ("r20", "r60", "r120"):
         X[f"sec_{k}"] = X.groupby(["date", "sector"])[k].transform("mean")
     X = X.join(M[MARKET_INPUTS], on="date")
+    # Bonus back-adjustment rescales a share's whole history whenever a new issue
+    # arrives, which changes these ratios in their last few bits; unrounded, that
+    # noise breaks exact ties (e.g. two unchanged prices) differently and the
+    # past's ranks, model fits and backtest would shift with every new bonus.
+    num = FACTORS + ["fwd"]
+    X[num] = X[num].round(9)
     g = X.groupby("date")
     for k in FACTORS:
         X["q_" + k] = g[k].rank(pct=True)

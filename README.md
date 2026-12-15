@@ -58,11 +58,13 @@ A few things worth knowing:
 - `allDataScrapper.py` skips any symbol that already has a CSV, so re-running it won't clobber or duplicate existing data.
 - `dailyDataScrapper.py` only appends to CSVs that already exist and is idempotent — running it twice in a day won't add a duplicate row.
 
-The code that updates data on a daily basis resides in the `.github/workflows` directory and runs on Github Actions as a CRON job. The workflow runs 5 times every day (Sunday to Friday), starting at 15:15 Nepal time right after the market closes, so that if the data collection is missed the first time then it will work the second time and so on. A later run also refreshes today's row if the prices on the site changed.
+The code that updates data on a daily basis resides in the `.github/workflows` directory and runs on Github Actions as a CRON job. The workflow is scheduled 5 times every day (Sunday to Friday), starting at 15:15 Nepal time right after the market closes, so that if the data collection is missed the first time then it will work the second time and so on. A later run also refreshes today's row if the prices on the site changed.
+
+GitHub starts scheduled runs late, sometimes many hours late (8–17 hours in Dec 2026), so the schedule alone can't promise fresh data by the evening. [`hpc/`](hpc/README.md) has a small script that starts the same workflow from any machine with `cron` (a laptop, a server, an HPC login node) at 15:20, 16:05 and 17:35 Nepal time, so the data and the site are up to date by about 18:00.
 
 ## The NEPSE Plan (GitHub Pages)
 
-**Live: https://sauravbhattarai19.github.io/trial_nepse/**
+**Live: https://sauravbhattarai19.github.io/none/**
 
 A daily plan for a mid-term investor: someone who holds shares for one to
 three months and wants two answers every evening. **How much of my money
@@ -73,11 +75,11 @@ after each trading day from the data in this repository.
 |---|---|
 | **Today** | the market stance (0%, 33%, 67% or 100% in shares) with the three money-flow readings behind it and what would change it; what to do at the next open; the market in six numbers; the model portfolio (10 slots, buy price, stop, score now); the best-rated shares with the reasons behind each score |
 | **My portfolio** | enter what you own (kept in your browser only): for each holding sell / hold, its trailing stop, score and rating, how much to keep in shares at today's stance, and which shares fill your empty slots. Choose your setup (10 or 5 slots, at most 2 per sector or any sector) next to a table of what each setup did, from 1 Jan 2017 and restarted every quarter of 2017–2019. Export/import as a file |
-| **Stocks** | every rated share in one sortable table: score, rating (Buy / Hold / Sell / Not rated), returns, distance from the 1-year high, turnover; filter by sector or rating |
-| **Stock** | candlesticks with 50/200-day averages, volume, the model portfolio's buys and sells and its stop; the score's history; why it scores what it does; the plan's past trades in it. Chart tools: reset, zoom, log scale, horizontal and trend lines, snapshot, full screen |
-| **Market** | NEPSE with the stance, the 10/15/20-session money flow with its 45%/55% lines, % of shares above their 50-day average; a sector table (tap a sector to list its shares) |
-| **Track record** | what Rs 1 lakh became under the plan, with the same picks always invested and in the NEPSE index; year by year; every trade; whether the stance and the score really worked; the live record (what the plan said each day, saved as it happened) |
-| **How it works** | the rules in plain words, how they were chosen, what to keep in mind |
+| **Stocks** | every rated share in one sortable table: score, rating (Buy / Hold / Sell / Not rated), returns, distance from the 1-year high, turnover; filter by sector or rating; the sector table (tap a sector to list its shares) |
+| **Stock** | candlesticks with 50/200-day averages, volume, the model portfolio's buys and sells and its stop; the score's history; why it scores what it does; the Elliott wave count at three degrees with its target, invalidation level and its own walk-forward record; the plan's past trades in it. Chart tools: reset, zoom, log scale, horizontal and trend lines, snapshot, full screen |
+| **Market** (`market/`) | the market-breadth workbench, in the plan's design: NEPSE or any share (bonus-adjusted) with moving averages and the Elliott count; a lower pane for the plan's stance, advancers/decliners and the AD line, McClellan, money flow, % above the 50-day average, 52-week highs/lows, or the average share vs NEPSE; breadth tiles, sector breadth, signals, a backtester for breadth/money-flow/stance timing rules, a CSV download |
+| **Track record** | what Rs 1 lakh became under the plan, with the same picks always invested and in the NEPSE index; year by year; every trade; whether the stance and the score really worked; how much of the record is luck (re-run with other model seeds and one change at a time); the live record (what the plan said each day, saved as it happened) |
+| **How it works** | the rules in plain words, how they were chosen, what to keep in mind, how the Elliott counts are made and their record |
 
 ### The rules
 
@@ -113,13 +115,13 @@ Decisions are made at the close and traded at the next session's open
 (at the close before 2018-02-19, when the stored open is not a real open),
 at 0.5% cost per buy or sell. Prices are adjusted for bonus and rights shares.
 
-### Track record (1 Jan 2017 – 4 Dec 2026, out of sample)
+### Track record (1 Jan 2017 – 11 Dec 2026, out of sample)
 
 | | Yearly growth | Worst fall | Rs 1 lakh became |
 |---|---|---|---|
-| **The plan** | **21.8%** | **−23.8%** | Rs 7.02 lakh |
-| Same picks, always fully invested | 12.9% | −53.2% | Rs 3.32 lakh |
-| NEPSE index | 6.0% | −43.3% | Rs 1.78 lakh |
+| **The plan** | **21.8%** | **−24.6%** | Rs 7.10 lakh |
+| Same picks, always fully invested | 15.7% | −52.4% | Rs 4.26 lakh |
+| NEPSE index | 5.9% | −43.3% | Rs 1.77 lakh |
 
 - **Timing is the main source of the gain.** With the stance at 100% NEPSE
   rose 2.5% on average over the next 20 sessions (up 58% of the time); with
@@ -127,11 +129,16 @@ at 0.5% cost per buy or sell. Prices are adjusted for bonus and rights shares.
   you out of most of the long falls (2016–2020, 2021–2023). The plan is in
   shares about half the time and changes the stance about 20 times a year.
 - **The score's edge is real but modest.** Shares rated Buy beat the average
-  rated share over the next 60 sessions 52% of the time, by +2.6% on average;
+  rated share over the next 60 sessions 52% of the time, by +2.4% on average;
   shares rated Sell only 42% of the time (−1.1%). The rank correlation was
   0.07 on average and negative in 2017, 2020 and 2025.
-- **It is wrong often.** 46% of the 462 trades made money; winners averaged
-  +17.9%, losers −5.5%. Typical hold: 20 sessions.
+- **It is wrong often.** 45% of the 469 trades made money; winners averaged
+  +18.8%, losers −5.6%. Typical hold: 20 sessions.
+- **The exact numbers move with the model's luck.** A tiny change in how
+  exact ties were ranked moved "always invested" from 12.9% to 15.7% a year
+  while the plan stayed at 21.8%: the portfolio's path depends on which shares
+  edge into the top ten. `scripts/robustness.py` measures that spread (re-runs
+  with other model seeds; the Track record page shows it).
 - **Recent years are weaker.** 2017–2021: 33.6% a year; 2022 – now: 10.9% a
   year (NEPSE 11.6% and 0.2% a year over the same stretches). 2025 was flat and 2026
   is slightly down so far, behind always-invested in both.
@@ -215,9 +222,37 @@ days old.
 **One-time setup:** in the repository's *Settings → Pages*, set **Source** to
 **GitHub Actions**. After that, deployments are automatic.
 
-The earlier analysis site (breadth backtester, AI screener, Elliott-wave deep
-research) was replaced by this plan in Dec 2026; its forward-test logs are kept
-unchanged in `data/archive/`, and its code is in the git history.
+The earlier analysis site was replaced by this plan in Dec 2026. Its breadth
+workbench came back as the Market page (`site/market/`, data from
+`scripts/breadth_data.py`) with the plan's stance added; the Elliott counts were
+rewritten from scratch (`scripts/elliott.py`, below); the AI screener was
+dropped. Its forward-test logs are kept unchanged in `data/archive/`.
+
+### Elliott waves and other heavy research (`data/research/`)
+
+`scripts/elliott.py` counts Elliott waves by fixed rules for every share and
+for NEPSE at three degrees (minor, intermediate, primary): volatility-scaled
+zigzag swings that are only known once confirmed (no hindsight), Elliott's
+hard rules, Fibonacci and alternation guidelines measured on a log scale, and
+for each count a target and the price that would prove it wrong. The same
+rules run on past days and the site shows each state's record next to the
+count. The honest summary: over 2014–2026 the counts have no reliable edge
+overall (a share whose count points up did about as well as one whose count
+points down, within a fraction of a percent over 60 sessions). A few states
+were consistent in both halves of the period (Dec 2026 run: an intermediate
+"wave 3 up" beat the average share by 1–2% over the next 60 sessions; the
+A-B-C pullback after a five-wave rise lagged it by 1–3%). The plan doesn't use
+the counts; they are a map of the swings and the levels that matter.
+
+`scripts/robustness.py` re-runs the whole walk-forward record with many model
+seeds and with one change at a time (factor rank only, model only, other tree
+settings, no stance) to show how much of the record is luck; the Track record
+page shows the spread.
+
+Both write small JSON files to `data/research/`. The site build reads them.
+They can run anywhere; [`hpc/daily.sh`](hpc/README.md) runs them every evening
+on a bigger machine (Elliott on every session with a wider grid, 20+ seeds) and
+pushes the results, which redeploys the site.
 
 This is a rules-based study of past prices and turnover, not investment
 advice. It doesn't see earnings, dividends, news, interest rates or NRB policy.

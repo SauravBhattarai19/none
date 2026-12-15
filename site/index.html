@@ -19,7 +19,7 @@
       <a href="#today" data-v="today">Today</a>
       <a href="#portfolio" data-v="portfolio">My portfolio</a>
       <a href="#stocks" data-v="stocks">Stocks</a>
-      <a href="#market" data-v="market">Market</a>
+      <a href="market/">Market</a>
       <a href="#record" data-v="record">Track record</a>
       <a href="#how" data-v="how">How it works</a>
     </nav>
@@ -46,7 +46,7 @@
           <div id="do"></div>
         </section>
         <section class="card" aria-labelledby="mk-h">
-          <div class="card-h"><h2 id="mk-h">Market today</h2><a class="more" href="#market">Market →</a></div>
+          <div class="card-h"><h2 id="mk-h">Market today</h2><a class="more" href="market/">Market and breadth →</a></div>
           <div class="tiles" id="mk"></div>
         </section>
       </div>
@@ -132,6 +132,10 @@
         <div class="tbl-wrap tall"><table class="tbl sortable" id="st-t"></table></div>
         <p class="foot-note">Score: the share's rank (0–100) among every rated share today; Buy ≥ 80, Hold 50–79, Sell under 50. Shares are rated once they have 250 sessions of history, traded in the last week and trade at least Rs 10 lakh a day (median). Prices adjusted for bonus and rights shares.</p>
       </section>
+      <section class="card" aria-labelledby="sec-h">
+        <div class="card-h"><h2 id="sec-h">Sectors</h2><span class="hint">equal-weight averages of rated shares · tap a sector to list its shares · sector breadth is on the <a href="market/">Market</a> page</span></div>
+        <div class="tbl-wrap"><table class="tbl" id="sec-t"></table></div>
+      </section>
     </section>
 
     <!-- ================================ STOCK ================================ -->
@@ -152,33 +156,11 @@
         <aside class="sk-side">
           <section class="card" id="sk-verdict"></section>
           <section class="card" id="sk-why"></section>
+          <section class="card" id="sk-ew"></section>
           <section class="card" id="sk-facts"></section>
         </aside>
       </div>
       <section class="card" id="sk-trades"></section>
-    </section>
-
-    <!-- ================================ MARKET ================================ -->
-    <section class="view" id="v-market" hidden>
-      <section class="card chart-card" id="mk-chartcard">
-        <div class="chart-bar">
-          <div class="seg" id="mk-range" role="group" aria-label="Range">
-            <button type="button" data-n="130">6M</button><button type="button" data-n="250">1Y</button><button type="button" data-n="750">3Y</button><button type="button" data-n="1250">5Y</button><button type="button" data-n="99999">All</button>
-          </div>
-          <div class="legend" id="mk-lg"></div>
-        </div>
-        <div class="pane pane-main" id="mk-p1"><div class="chart" id="mk-c1"></div></div>
-        <div class="pane-label">The plan's stance: how much of your share money to hold in shares <span class="hint">(0%, 33%, 67% or 100%: one third for each bullish money-flow reading)</span></div>
-        <div class="pane pane-thin" id="mk-p0"><div class="chart" id="mk-c0"></div></div>
-        <div class="pane-label">Money flow: share of turnover in rising shares <span class="hint">(10, 15 and 20 sessions · bullish above 55%, bearish below 45%)</span></div>
-        <div class="pane" id="mk-p2"><div class="chart" id="mk-c2"></div></div>
-        <div class="pane-label">Breadth: % of shares above their 50-session average</div>
-        <div class="pane" id="mk-p3"><div class="chart" id="mk-c3"></div></div>
-      </section>
-      <section class="card" aria-labelledby="sec-h">
-        <div class="card-h"><h2 id="sec-h">Sectors</h2><span class="hint">equal-weight averages of rated shares · tap a sector to list its shares</span></div>
-        <div class="tbl-wrap"><table class="tbl" id="sec-t"></table></div>
-      </section>
     </section>
 
     <!-- ================================ TRACK RECORD ================================ -->
@@ -200,6 +182,7 @@
         <section class="card" id="rec-stance"></section>
         <section class="card" id="rec-score"></section>
       </div>
+      <section class="card" id="rec-robust" hidden></section>
       <section class="card" id="rec-live"></section>
       <section class="card" id="rec-recent"></section>
     </section>

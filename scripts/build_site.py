@@ -6,9 +6,14 @@
 Writes
   _site/data/plan.json       today's stance, the model portfolio and its actions,
                              every rated share, sectors and the track record
-  _site/data/market.json     NEPSE, the stance and its money-flow readings, breadth (chart)
+  _site/data/stance.json     the stance and its money-flow readings per session (Market page)
   _site/data/s/<SYM>.json    one file per share: 3 years of adjusted prices, score
                              history, the model portfolio's trades in it
+  _site/market/data/         the Market page's breadth.json and company CSVs
+                             (scripts/breadth_data.py)
+  _site/data/elliott.json    today's Elliott wave counts for every share and NEPSE, with
+                             their walk-forward evidence (scripts/elliott.py; the
+                             evidence is read from data/research/elliott.json)
 
 The engine (rules, model, portfolio) is scripts/invest.py.
 """
@@ -17,6 +22,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -25,6 +31,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import breadth_data  # noqa: E402
+import elliott  # noqa: E402
 import invest as I  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,8 +40,9 @@ SITE_SRC = ROOT / "site"
 OUT_DIR = ROOT / "_site"
 LOG_PATH = ROOT / "data" / "plan-log.csv"
 STOCK_DAYS = 750            # sessions of price history per share file (~3 years)
-MARKET_FROM = "2012-01-01"  # market chart start
+MARKET_FROM = "2012-01-01"  # stance.json start
 ASSETS = ("style.css", "app.js", "charttools.js", "vendor/lightweight-charts.standalone.production.js")
+MARKET_ASSETS = ("../style.css", "market.css", "market.js", "../charttools.js", "../vendor/lightweight-charts.standalone.production.js")
 
 f2 = lambda x: I.finite(x, 2)  # noqa: E731
 f4 = lambda x: I.finite(x, 4)  # noqa: E731
@@ -43,12 +52,13 @@ def pct(x, d=1):
     return I.finite(None if x is None else 100 * x, d)
 
 
-def stamp_assets(out_dir: Path):
+def stamp_assets(out_dir: Path, names=ASSETS):
     """Add ?v=<content hash> to the page's script/style links so a browser never
-    pairs a cached app.js with a new page (GitHub Pages caches for a while)."""
+    pairs a cached app.js with a new page (GitHub Pages caches for a while).
+    `names` are the links as written in out_dir/index.html."""
     page = out_dir / "index.html"
     html = page.read_text()
-    for name in ASSETS:
+    for name in names:
         digest = hashlib.sha1((out_dir / name).read_bytes()).hexdigest()[:10]
         for attr in ("href", "src"):
             html = html.replace(f'{attr}="{name}"', f'{attr}="{name}?v={digest}"')
@@ -286,17 +296,15 @@ def sectors_payload(stocks):
     return sorted(out, key=lambda r: -(r["score"] or 0))
 
 
-def market_payload(M, L):
+def stance_series(M, as_of):
+    """The plan's stance and money-flow readings per session, for the Market page."""
     m = M[M.index >= MARKET_FROM]
-    ix = L["index"].reindex(m.index)
     return {
+        "as_of": as_of,
+        "rules": {"mf": list(I.MF_WINDOWS), "on": I.MF_ON, "off": I.MF_OFF},
         "d": list(m.index),
-        "o": [f2(v) for v in ix["open"]], "h": [f2(v) for v in ix["high"]], "l": [f2(v) for v in ix["low"]], "c": [f2(v) for v in ix["close"]],
-        "t": [I.finite(v / 1e7, 1) for v in m["turnover"]],   # NPR crore
         "stance": [f2(v) for v in m["stance"]],
         **{f"mf{n}": [f4(v) for v in m[f"mf{n}"]] for n in I.MF_WINDOWS},
-        "pab50": [f4(v) for v in m["pab50"]], "pab200": [f4(v) for v in m["pab200"]],
-        "adv": [int(v) for v in m["adv"]], "dec": [int(v) for v in m["dec"]],
     }
 
 
@@ -309,7 +317,7 @@ def market_today(M):
             "pab50": pct(last["pab50"], 0), "pab200": pct(last["pab200"], 0)}
 
 
-def share_files(L, X, plan, out):
+def share_files(L, X, plan, out, ew=None):
     out.mkdir(parents=True, exist_ok=True)
     hist = X[X["score"].notna()][["date", "sym", "score"]]
     hist_by = {s: g for s, g in hist.groupby("sym")}
@@ -329,10 +337,47 @@ def share_files(L, X, plan, out):
             "trades": [{"b": t["buy_date"], "bp": f2(t["buy"]), "sd": t["sell_date"], "sp": f2(t["sell"]),
                         "ret": pct(t["ret"]), "why": t["why"]} for t in trades_by.get(s, []) if t["sell_date"] >= a.index[0]],
         }
+        if ew and s in ew["counts"]:
+            doc["ew"] = ew["counts"][s]
         if s in held:
             p = held[s]
             doc["held"] = {"b": p["date"], "bp": f2(p["px"]), "stop": f2(p["peak"] * (1 - I.TRAIL_STOP))}
         (out / f"{s}.json").write_text(json.dumps(doc, separators=(",", ":")))
+
+
+def elliott_payload():
+    """Today's counts (always recomputed, a few seconds) with the walk-forward
+    evidence from data/research/elliott.json (refreshed by `elliott.py --full`,
+    e.g. on the HPC); evaluated here only if that file is missing."""
+    E = elliott.load()
+    stored = json.loads(elliott.OUT_PATH.read_text()) if elliott.OUT_PATH.exists() else {}
+    if "evidence_index" not in stored:
+        S, N = elliott.evaluate(E, sorted(m for _, m in elliott.DEGREES), 5, os.cpu_count() or 2)
+        stored = {"evidence": elliott.summarize(S, elliott.DEGREES), "evidence_index": elliott.summarize_index(N, elliott.DEGREES),
+                  "evaluated": {"samples": int(len(S)), "step": 5, "full": False, "at": None}}
+    return {
+        "as_of": max(str(a["date"].iloc[-1]) for a in E.values()),
+        "degrees": [{"name": n, "mult": m} for n, m in elliott.DEGREES],
+        "states": {f"{n}{d}": f"{lab} {'up' if d == 'u' else 'down'}" for n, (lab, _) in elliott.STATES.items() for d in "ud"},
+        "horizons": list(elliott.HORIZONS), "target_window": elliott.TARGET_WINDOW, "split": elliott.SPLIT,
+        "eval_from": elliott.EVAL_FROM, "evaluated": stored.get("evaluated"), "grid": stored.get("grid"),
+        "evidence": stored["evidence"], "evidence_index": stored["evidence_index"],
+        "counts": elliott.today_counts(E, elliott.DEGREES),
+    }
+
+
+def robustness_payload():
+    """The spread of the record over model seeds and one-change variants, from
+    data/research/robustness.json (scripts/robustness.py, e.g. on the HPC).
+    None until that file exists; the Track record page then hides the card."""
+    path = ROOT / "data" / "research" / "robustness.json"
+    if not path.exists():
+        return None
+    r = json.loads(path.read_text())
+    seeds = r.get("seeds") or []
+    return {"generated": r.get("generated"), "data_to": r.get("data_to"), "from": r.get("from"), "split": r.get("split"),
+            "n_seeds": len(seeds), "spread": r.get("spread"), "variants": r.get("variants") or [],
+            "seed0": next((x for x in seeds if x["seed"] == 0), None)}
 
 
 # ----------------------------------------------------------------- forward log
@@ -414,16 +459,22 @@ def main():
         "live": live_payload(rows, M),
         "model": {"fits": [{"quarter": q, "rows": n} for q, n in fits]},
     }
+    ew = elliott_payload()
+    payload["elliott"] = {k: v for k, v in ew.items() if k != "counts"}
+    payload["robustness"] = robustness_payload()
 
     if OUT_DIR.exists():
         shutil.rmtree(OUT_DIR)
     shutil.copytree(SITE_SRC, OUT_DIR)
     stamp_assets(OUT_DIR)
+    stamp_assets(OUT_DIR / "market", MARKET_ASSETS)
+    breadth_data.build(OUT_DIR / "market")       # the Market page's breadth data (site/market/)
     data = OUT_DIR / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / "plan.json").write_text(json.dumps(payload, separators=(",", ":")))
-    (data / "market.json").write_text(json.dumps(market_payload(M, L), separators=(",", ":")))
-    share_files(L, X, plan, data / "s")
+    (data / "stance.json").write_text(json.dumps(stance_series(M, payload["as_of"]), separators=(",", ":")))
+    share_files(L, X, plan, data / "s", ew)
+    (data / "elliott.json").write_text(json.dumps(ew, separators=(",", ":")))
     (OUT_DIR / ".nojekyll").touch()
 
     rec = payload["record"]["summary"]
