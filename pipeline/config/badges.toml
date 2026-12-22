@@ -1,0 +1,15 @@
+# When does a theory count as "Proven" on NEPSE? Fixed on 2026-12-22, BEFORE the
+# first results were computed. Don't change these to make a favourite theory pass.
+min_shares = 40              # testing starts in the first year with this many liquid shares (median)
+                             # (was a fixed 2012 start; replaced before any result was seen,
+                             # because 2012 had only 6 liquid shares). The two halves split at the midpoint.
+min_trades = 100
+min_years = 5
+family_error = 0.10          # chance of even one false "Proven" among everything tried
+
+# proven : after all costs, a higher yearly return than BOTH NEPSE and the equal-weight
+#          basket of liquid shares, overall and in both halves, and it survives the
+#          StepM test (Romano & Wolf) against the basket across every theory x timeframe
+# weak   : higher than both over the whole period, but not the rest
+# failed : anything else
+# short  : fewer than min_trades trades or min_years years ("Not enough history")

@@ -1,15 +1,14 @@
 name: data-freshness-check
+# Catches the case the update job can't report itself: its machine is off or offline.
+# Compares with the date ShareSansar shows, not the calendar, so holidays raise no alarm.
 on:
   schedule:
-    # 17:45 and 20:45 Nepal time (UTC+5:45), Sun-Fri: after the scraper's
-    # 15:15 / 16:15 / 17:15 runs should have landed today's prices.
-    - cron: "0 12,15 * * 0,1,2,3,4,5"
+    - cron: "15 13,16 * * 1-5"   # 19:00 and 22:00 Nepal time (GitHub may start these hours late)
   workflow_dispatch:
 
 permissions:
   contents: read
-  issues: write    # open / close the "missed update" issue
-  actions: write   # re-run the scraper when today's data is missing
+  issues: write
 
 jobs:
   check:
@@ -19,41 +18,19 @@ jobs:
       LABEL: data-alarm
     steps:
       - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Install packages
-        run: pip install "requests>=2.31"
-
-      - name: Compare our data with ShareSansar
-        id: check
-        run: python scripts/check_freshness.py
-
-      - name: Data missing - re-run the scraper and raise an issue
-        if: steps.check.outputs.status == 'stale'
+      - name: Compare the dashboard with ShareSansar
         run: |
-          gh workflow run schedule-updater.yml --ref main
-          gh label create "$LABEL" --color d93f0b --description "Daily data update missed" --force
-          msg="ShareSansar shows prices for **${{ steps.check.outputs.site_date }}**, but the newest data in \`data/company-wise\` is **${{ steps.check.outputs.data_date }}**.
-
-          I started \`update-companies-data\` again: [runs](${{ github.server_url }}/${{ github.repository }}/actions/workflows/schedule-updater.yml). This issue closes itself once the data catches up. If the re-run fails, check its log; the usual cause is a change to ShareSansar's page."
-          num=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
-          if [ -n "$num" ]; then
-            gh issue comment "$num" --body "$msg"
-          else
-            gh issue create --title "Daily data update missed (${{ steps.check.outputs.site_date }})" --label "$LABEL" --body "$msg"
+          have=$(jq -r .as_of data/live/status.json)
+          site=$(curl -sfL --retry 3 --max-time 60 -A "Mozilla/5.0" https://www.sharesansar.com/today-share-price | grep -oE 'text-org">[[:space:]]*[0-9]{4}-[0-9]{2}-[0-9]{2}' | grep -oE '[0-9-]{10}$' | head -1 || true)
+          echo "dashboard $have, ShareSansar ${site:-unreachable}"
+          [ -z "$site" ] && { echo "::warning::ShareSansar could not be read; not checked this time."; exit 0; }
+          [[ "$site" > "$have" ]] || exit 0
+          msg="ShareSansar has prices for $site, but the dashboard shows $have. If no other alarm explains it, the update machine is probably off or offline. Recovery steps are in the README."
+          if [ "$(gh repo view "$GITHUB_REPOSITORY" --json hasIssuesEnabled --jq .hasIssuesEnabled || echo false)" = true ]; then
+            gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
+            n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+            if [ -n "$n" ]; then gh issue comment "$n" --body "$msg"
+            else gh issue create --title "Dashboard update missed ($site)" --label "$LABEL" --body "$msg"; fi
           fi
-
-      - name: Data fresh - close any open alarm
-        if: steps.check.outputs.status == 'ok'
-        run: |
-          for num in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
-            gh issue close "$num" --comment "Data is up to date again (${{ steps.check.outputs.data_date }})."
-          done
-
-      - name: ShareSansar unreachable
-        if: steps.check.outputs.status == 'unreachable'
-        run: |
-          echo "::warning::Could not read ShareSansar's today-share-price page; freshness not checked this time."
+          echo "::error title=Dashboard is behind::$msg"
+          exit 1          # a failed run is what GitHub emails to the owner
