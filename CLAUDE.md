@@ -33,7 +33,7 @@ Raw data, results and logs live **outside git** in `~/nepse-store` (env `NEPSE_S
 
 `web/src/`: `data.ts` types and loaders, `core.ts` state/format/tooltips, `charts.ts` all chart code, `shared.ts` share cards, `pages/*.ts`. Hash routes `#/market`, `#/stock/NABIL`. Holdings are only in `localStorage` (`nd-book`).
 
-Publishing: the built site is a single commit force-pushed to branch `site`; then `data/live/status.json` and `signals.csv` (append-only, never rewrite) go to `main`, which triggers `.github/workflows/publish-dashboard.yml` (deploy + open/close the `data-alarm` issue). `schedule-updater.yml` and `src/` are the old scraper, kept as a backup that updates `data/company-wise`.
+Publishing: the built site is a single commit force-pushed to branch `site`; then `data/live/status.json` and `signals.csv` (append-only, never rewrite) go to `main`, which triggers `.github/workflows/publish-dashboard.yml` (deploy; on a failed update its `alarm` job fails on purpose so GitHub emails the owner, and it keeps a `data-alarm` issue if Issues are enabled, which they weren't in Dec 2026). `schedule-updater.yml` and `src/` are the old scraper, kept as a backup that updates `data/company-wise`.
 
 ## Rules that matter
 

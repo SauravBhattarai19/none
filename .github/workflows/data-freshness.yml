@@ -25,8 +25,12 @@ jobs:
           echo "dashboard $have, ShareSansar ${site:-unreachable}"
           [ -z "$site" ] && { echo "::warning::ShareSansar could not be read; not checked this time."; exit 0; }
           [[ "$site" > "$have" ]] || exit 0
-          gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
-          body="ShareSansar has prices for **$site**, but the dashboard shows **$have**. If no other alarm explains it, the update machine is probably off or offline. Recovery steps are in the README."
-          n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
-          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"
-          else gh issue create --title "Dashboard update missed ($site)" --label "$LABEL" --body "$body"; fi
+          msg="ShareSansar has prices for $site, but the dashboard shows $have. If no other alarm explains it, the update machine is probably off or offline. Recovery steps are in the README."
+          if [ "$(gh repo view "$GITHUB_REPOSITORY" --json hasIssuesEnabled --jq .hasIssuesEnabled || echo false)" = true ]; then
+            gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
+            n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+            if [ -n "$n" ]; then gh issue comment "$n" --body "$msg"
+            else gh issue create --title "Dashboard update missed ($site)" --label "$LABEL" --body "$msg"; fi
+          fi
+          echo "::error title=Dashboard is behind::$msg"
+          exit 1          # a failed run is what GitHub emails to the owner

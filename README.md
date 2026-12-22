@@ -26,7 +26,7 @@ One Linux machine does the work; GitHub only hosts the result. The jobs read the
 | Saturday, about 14:00 | Test every theory and model again and refresh the badges (about 15 minutes) |
 | 19:00 and 22:00 on GitHub | Compare the dashboard with ShareSansar, to notice a machine that is off |
 
-If a check fails, nothing new is published: the last good dashboard stays, its header says so, and an issue labelled `data-alarm` opens in this repository. The next good update closes it. Watch the repository to get these by email.
+If a check fails, nothing new is published: the last good dashboard stays, its header says so, and the `publish-dashboard` run on GitHub fails on purpose, which GitHub emails to you (Settings → Notifications → Actions). If you switch on Issues for this repository, an issue labelled `data-alarm` also stays open until the next good update.
 
 ## Setup on a new machine
 

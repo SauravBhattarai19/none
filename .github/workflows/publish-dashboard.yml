@@ -42,19 +42,24 @@ jobs:
       LABEL: data-alarm
     steps:
       - uses: actions/checkout@v5
-      - name: Open or close the alarm
+      - name: Raise or clear the alarm
+        # A failed run is the alarm: GitHub emails it to the owner. If Issues are switched on for this
+        # repository, one is kept open until the next good update as well.
         run: |
-          ok=$(jq -r .ok data/live/status.json); asof=$(jq -r .as_of data/live/status.json)
-          gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
-          if [ "$ok" = true ]; then
-            for n in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
-              gh issue close "$n" --comment "Working again: the dashboard shows data of $asof."
-            done
-          else
-            { echo "The update stopped, so nothing new was published. The site still shows **$asof**."; echo
-              echo '```'; jq -r .message data/live/status.json; echo '```'; echo
-              echo "It tries again every 15 minutes until 18:30 Nepal time. Recovery steps are in the README."; } > /tmp/body.md
+          ok=$(jq -r .ok data/live/status.json); asof=$(jq -r .as_of data/live/status.json); why=$(jq -r .message data/live/status.json)
+          issues=$(gh repo view "$GITHUB_REPOSITORY" --json hasIssuesEnabled --jq .hasIssuesEnabled || echo false)
+          if [ "$issues" = true ]; then
+            gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
             n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
-            if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/body.md
-            else gh issue create --title "Dashboard update failed ($(date -u +%F))" --label "$LABEL" --body-file /tmp/body.md; fi
+            if [ "$ok" = true ]; then
+              [ -z "$n" ] || gh issue close "$n" --comment "Working again: the dashboard shows data of $asof."
+            else
+              printf 'The update stopped, so nothing new was published. The site still shows **%s**.\n\n```\n%s\n```\n\nIt tries again every 15 minutes until 18:30 Nepal time. Recovery steps are in the README.\n' "$asof" "$why" > /tmp/body.md
+              if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/body.md
+              else gh issue create --title "Dashboard update failed ($(date -u +%F))" --label "$LABEL" --body-file /tmp/body.md; fi
+            fi
+          fi
+          if [ "$ok" != true ]; then
+            echo "::error title=Dashboard update failed::$why. The site still shows $asof. Recovery steps are in the README."
+            exit 1
           fi

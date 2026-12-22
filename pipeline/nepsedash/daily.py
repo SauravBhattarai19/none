@@ -7,7 +7,7 @@
 
 Order: fetch, validate, store, analyse, build, test, publish. Nothing reaches the live site
 unless every step before it passed; on a failure the last good dashboard stays, marked as late,
-and data/live/status.json makes GitHub open an issue. Every step can be repeated safely.
+and data/live/status.json makes GitHub raise the alarm. Every step can be repeated safely.
 """
 import argparse
 import datetime as dt
