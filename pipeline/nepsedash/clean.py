@@ -114,6 +114,8 @@ def classify(symbols):
             kind = {"mutual_fund": "fund", "debenture": "debt"}.get(kinds.get(s), "equity" if s in kinds else None)
             if kind is None:
                 kind = "promoter" if re.search(r"(PO|P)$", s) else "debt" if re.search(r"D\d{2,4}", s) else "unknown"
+                if kind == "unknown" and re.fullmatch(r"[A-Z]{2,8}", s):
+                    kind = "equity"          # a delisted company without a page: leaving it out would flatter every test
             sector = older(s)
         out[s] = (kind, sector if kind == "equity" else {"fund": "Mutual Funds"}.get(kind, kind))
     return out
