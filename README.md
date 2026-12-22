@@ -23,7 +23,7 @@ One Linux machine does the work; GitHub only hosts the result. The jobs read the
 | When (Nepal time) | What |
 |---|---|
 | Mon–Fri 15:30 to 18:30, every 15 min | Wait until the day's prices are final, validate, analyse, build, test, publish. Later tries add the broker trades when they appear. On a holiday nothing changes |
-| Saturday, about 14:00 | Test every theory and model again and refresh the badges (about 10 minutes) |
+| Saturday, about 14:00 | Test every theory and model again and refresh the badges (about 15 minutes) |
 | 19:00 and 22:00 on GitHub | Compare the dashboard with ShareSansar, to notice a machine that is off |
 
 If a check fails, nothing new is published: the last good dashboard stays, its header says so, and the `publish-dashboard` run on GitHub fails on purpose, which GitHub emails to you (Settings → Notifications → Actions). If you switch on Issues for this repository, an issue labelled `data-alarm` also stays open until the next good update.
