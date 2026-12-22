@@ -43,3 +43,29 @@ def test_each_kind_of_damage_is_caught(store):
     assert "newest day" in store(lambda d: d[d["date"] < d["date"].max()])
     assert "valid closing price" in store(lambda d: d.assign(c=d["c"].where(d["symbol"] != "NABIL")))
     assert "disagree with the older files" in store(now=store.q | {"close_differs": 500})
+
+
+def test_a_good_run_clears_a_failure_even_with_nothing_new(monkeypatch, tmp_path):
+    """Published today, then a failed run: the next tick must publish again so the site stops saying it failed."""
+    import datetime as dt
+    import types
+    now = dt.datetime(2026, 12, 22, 16, 0, tzinfo=daily.NPT)
+    monkeypatch.setattr(daily, "dt", types.SimpleNamespace(datetime=types.SimpleNamespace(now=lambda tz: now), date=dt.date, time=dt.time))
+    s, said = {"published": "2026-12-22", "brokers": "2026-12-22", "failed": None}, []
+    monkeypatch.setattr(daily, "state", lambda: s)
+    monkeypatch.setattr(daily, "save", lambda **k: s.update(k))
+    monkeypatch.setattr(daily, "fetch", lambda *x: "2026-12-22")
+    monkeypatch.setattr(daily, "fetch_brokers", lambda *x, **k: True)
+    monkeypatch.setattr(daily, "analyse", lambda d: {"log": []})
+    monkeypatch.setattr(daily, "build_site", lambda: None)
+    monkeypatch.setattr(daily, "announce", lambda st, *x, **k: said.append(st["ok"]))
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    (tmp_path / "weekly.json").write_text('{"tested": "2026-12-20"}')
+    tick = types.SimpleNamespace(now=False, no_push=False, rehearse_failure=False)
+    daily.run(tick)
+    assert said == []                                # complete: nothing to do
+    s["failed"] = ["2026-12-22", "something broke"]
+    daily.run(tick)
+    assert said == [True] and s["failed"] is None
+    daily.run(tick)
+    assert said == [True]

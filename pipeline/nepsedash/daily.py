@@ -283,14 +283,14 @@ def run(a):
         return
     last = now.time() >= LAST_TICK and not a.now
     today = str(now.date())
-    if not a.now and s.get("published") == today and s.get("brokers") == today:
+    if not a.now and s.get("published") == today and s.get("brokers") == today and not s.get("failed"):
         return                                          # today is complete
     try:
         if a.rehearse_failure:
             raise Bad("rehearsal: this is a test of the failure alarm")
         date = fetch(last, a.now)
         have = fetch_brokers(date, slow_source=a.now or now.time() >= dt.time(17, 25))
-        done = s.get("published") == date and (s.get("brokers") == date or not have)
+        done = s.get("published") == date and (s.get("brokers") == date or not have) and not s.get("failed")   # a failure stays until a good run clears it
         if done and not a.now:
             if date < today:
                 raise NotYet(f"newest session is {date}: market closed today, or today's prices are not out yet")
