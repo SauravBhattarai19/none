@@ -23,7 +23,7 @@ One Linux machine does the work; GitHub only hosts the result. The jobs read the
 | When (Nepal time) | What |
 |---|---|
 | Mon–Fri 15:30 to 18:30, every 15 min | Wait until the day's prices are final, validate, analyse, build, test, publish. Later tries add the broker trades when they appear. On a holiday nothing changes |
-| Saturday, about 14:00 | Test every theory and model again and refresh the badges (about 15 minutes) |
+| Saturday, about 14:00 | Test every theory and model again and refresh the badges (about 10 minutes) |
 | 19:00 and 22:00 on GitHub | Compare the dashboard with ShareSansar, to notice a machine that is off |
 
 If a check fails, nothing new is published: the last good dashboard stays, its header says so, and the `publish-dashboard` run on GitHub fails on purpose, which GitHub emails to you (Settings → Notifications → Actions). If you switch on Issues for this repository, an issue labelled `data-alarm` also stays open until the next good update.
@@ -59,7 +59,7 @@ In the repository settings, Pages → Source must be **GitHub Actions**. No pass
 | A bad price got in | Delete that day's file in `~/nepse-store/raw/day/`, then update now |
 | Test the alarm | `ops/run.sh daily --now --rehearse-failure`, then update now to clear it |
 | Lost the machine | Setup above. Only the downloads take time; nothing else is unique to it except saved past company reports in `raw/fundamentals` |
-| Go back to the previous site | `git checkout v1-plan` |
+| Go back to the previous site | Remove the two `nepse-store` lines with `crontab -e`, then make `main` equal to tag `v1-plan`; its own workflow publishes it |
 
 ## Where things are
 
