@@ -3,3 +3,7 @@ src/venv
 __pycache__/
 *.pyc
 _site/
+web/node_modules/
+web/dist/
+web/public/data/
+.pytest_cache/

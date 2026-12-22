@@ -48,7 +48,8 @@ def simulate(state, elig, px, close, lock_up, lock_dn, last, cost, tax_s, tax_l,
                         bigger = np.empty((n * 2, 6))
                         bigger[:n] = trades
                         trades = bigger
-                    trades[n] = (j, t_in, t, out / p_in - 1, got - 1.0, 0)
+                    trades[n, 0], trades[n, 1], trades[n, 2] = j, t_in, t
+                    trades[n, 3], trades[n, 4], trades[n, 5] = out / p_in - 1, got - 1.0, 0.0
                     n += 1
                     pos = False
                 else:
@@ -67,14 +68,16 @@ def simulate(state, elig, px, close, lock_up, lock_dn, last, cost, tax_s, tax_l,
                 bigger = np.empty((n * 2, 6))
                 bigger[:n] = trades
                 trades = bigger
-            trades[n] = (j, t_in, T - 1, close[T - 1, j] / p_in - 1, val - 1.0, 1)
+            trades[n, 0], trades[n, 1], trades[n, 2] = j, t_in, T - 1
+            trades[n, 3], trades[n, 4], trades[n, 5] = close[T - 1, j] / p_in - 1, val - 1.0, 1.0
             n += 1
     ret, inv = np.zeros(T), np.zeros(T)
     for t in range(T):
         cash = max(0.0, slots - held[t])
         tot = base[t] + cash
-        ret[t] = pnl[t] / tot
-        inv[t] = base[t] / tot
+        if tot > 0:
+            ret[t] = pnl[t] / tot
+            inv[t] = base[t] / tot
     return ret, inv, trades[:n].copy()
 
 

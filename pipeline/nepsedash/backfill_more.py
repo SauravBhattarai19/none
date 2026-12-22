@@ -96,5 +96,36 @@ def companies(symbols=None):
     print("failed", bad, flush=True)
 
 
+def sectors():
+    """symbol -> ShareSansar sector for every security ever traded: ask for one sector at a time on
+    the days that cover the most symbols we can't place yet."""
+    import duckdb
+    paths.ensure()
+    f = paths.RAW / "sectors.json"
+    known = json.loads(f.read_text()) if f.exists() else {}
+    d = duckdb.sql(f"""select regexp_extract(filename, '(\\d{{4}}-\\d{{2}}-\\d{{2}})', 1) as date, symbol
+                       from read_parquet('{paths.DAY}/*.parquet', filename=true, union_by_name=true)""").df()
+    ss = ShareSansar(delay=1.5)
+    html = ss._prime()
+    names = {a: b.replace("&amp;", "&") for a, b in re.findall(r'<option value="(\d+)"[^>]*>([^<]+)', html)}
+    tried = set()
+    while True:
+        todo = d[~d["symbol"].isin(known) & ~d["date"].isin(tried)]
+        if todo.empty:
+            break
+        date = todo.groupby("date")["symbol"].nunique().idxmax()
+        n = todo.loc[todo["date"] == date, "symbol"].nunique()
+        tried.add(date)
+        for i, name in names.items():
+            _, t = ss.parse_day(ss._request("POST", "/ajaxtodayshareprice", data={"sector": i, "date": date}))
+            known.update({s: name for s in t["symbol"] if s not in known})
+        f.write_text(json.dumps(known, indent=0, sort_keys=True))
+        left = set(d["symbol"]) - set(known)
+        print(date, "had", n, "unplaced; left", len(left), flush=True)
+        if len(tried) > 40:
+            break
+    print("unplaced:", sorted(left)[:60], flush=True)
+
+
 if __name__ == "__main__":
     globals()[sys.argv[1]]()

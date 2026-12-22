@@ -28,12 +28,14 @@ def write_parquet(df, path):
     tmp.replace(path)
 
 
-def days(start):
+def days(start, end="9999"):
     paths.ensure()
-    todo = [d for d in trading_days(start) if not (paths.DAY / f"{d}.parquet").exists()][::-1]
+    todo = [d for d in trading_days(start) if d <= end and not (paths.DAY / f"{d}.parquet").exists()][::-1]
     print(f"{len(todo)} days to fetch", flush=True)
     ss, failed = ShareSansar(delay=1.8), []
     for i, d in enumerate(todo):
+        if (paths.DAY / f"{d}.parquet").exists():
+            continue
         try:
             write_parquet(ss.day(d), paths.DAY / f"{d}.parquet")
         except SourceError as e:
@@ -50,9 +52,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["days", "floorsheet", "indices"])
     ap.add_argument("--from", dest="start", default="2011-01-01")
+    ap.add_argument("--to", dest="end", default="9999")
     a = ap.parse_args()
     if a.what == "days":
-        days(a.start)
+        days(a.start, a.end)
     else:
         from . import backfill_more
         getattr(backfill_more, a.what)()

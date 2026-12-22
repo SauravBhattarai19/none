@@ -1,7 +1,8 @@
 # When does a theory count as "Proven" on NEPSE? Fixed on 2026-12-22, BEFORE the
 # first results were computed. Don't change these to make a favourite theory pass.
-start = 2012-01-01           # first year with enough liquid shares and a year of warm-up
-split = 2019-07-01           # the two halves
+min_shares = 40              # testing starts in the first year with this many liquid shares (median)
+                             # (was a fixed 2012 start; replaced before any result was seen,
+                             # because 2012 had only 6 liquid shares). The two halves split at the midpoint.
 min_trades = 100
 min_years = 5
 family_error = 0.10          # chance of even one false "Proven" among everything tried
