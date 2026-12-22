@@ -88,6 +88,8 @@ def test_every_page_opens(server, size):
             page.wait_for_timeout(400)
             assert not errors, (path, errors)
             assert stamp in page.inner_text(".asof"), path
+            box = page.locator(".asof").bounding_box()
+            assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], f"{path}: the date is off the screen"
             assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, f"{path} is wider than the screen"
             assert page.locator("#main [role=alert]").count() == 0, path
         b.close()

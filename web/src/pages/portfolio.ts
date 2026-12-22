@@ -50,14 +50,20 @@ export async function portfolio(root: HTMLElement) {
   hc.el.append(list, form);
 
   // ---- position size
-  const ps = card("Position size", 4, { info: "Units to buy so that hitting the stop costs only the share of your money you choose. Also capped at 10% of the share's normal daily turnover, so you can get out." });
+  const ps = card("Position size", 4, { info: "Units to buy so that hitting the stop, fees included, costs no more than the share of your money you choose. Also capped at 10% of the share's normal daily turnover, so you can get out." });
   g.append(ps.el);
   const f = { s: state.sym, risk: book.risk, stop: 2, cap: total || 500000 }, out = h("div", {});
   const field = (label: string, el: HTMLElement) => h("label", { style: "display:grid;gap:3px" }, h("span", { class: "note" }, label), el);
   const calc = () => {
     const r = by.get(f.s);
     if (!r || !ok(r.tf.D.atr)) { out.replaceChildren(empty("Choose a traded share.")); return; }
-    const gap = f.stop * r.tf.D.atr * r.p, byRisk = (f.cap * f.risk) / 100 / gap, byLiq = (0.1 * (r.t20 ?? 0)) / r.p, byCash = f.cap / (r.p * 1.004), u = Math.max(0, Math.floor(Math.min(byRisk, byLiq, byCash) / 10) * 10), why = u && u + 10 > byRisk ? "your risk limit" : byLiq < byCash ? "how little the share trades" : "your money", stop = r.p - gap, v = u * r.p, loss = u * gap + fee(v, meta.fees, false) + fee(Math.max(0, v - u * gap), meta.fees, true);
+    const gap = f.stop * r.tf.D.atr * r.p, risk = (f.cap * f.risk) / 100, lot = (x: number) => Math.max(0, Math.floor(x / 10) * 10);
+    // what is really lost at the stop: the fall plus the fees of buying and selling
+    const lossOf = (n: number) => n * gap + fee(n * r.p, meta.fees, false) + fee(Math.max(0, n * (r.p - gap)), meta.fees, true);
+    const byLiq = (0.1 * (r.t20 ?? 0)) / r.p, byCash = f.cap / (r.p * 1.004), most = lot(Math.min(byLiq, byCash, risk / gap));
+    let u = most > 0 && lossOf(most) > risk ? lot((most * risk) / lossOf(most)) : most;
+    while (u > 0 && lossOf(u) > risk) u -= 10;
+    const why = u < lot(Math.min(byLiq, byCash)) ? "your risk limit" : byLiq < byCash ? "how little the share trades" : "your money", stop = r.p - gap, v = u * r.p, loss = lossOf(u);
     out.replaceChildren(h("div", { class: "hero", style: "margin:12px 0 8px;font-size:38px" }, `${num(u)} units`), h("div", { class: "stats" }, stat("Cost", "Rs " + short(v)), stat("Stop", "Rs " + price(stop)), stat("Loss at the stop", "Rs " + short(u ? loss : 0), "Includes buying and selling fees.")), h("div", { class: "note", style: "margin-top:8px" }, u ? `Limited by ${why}. Daily moves can reach ${meta.limit}%, so a stop can be missed.` : "Too small for a board lot of 10 units."));
   };
   const nin = (v: number, set: (x: number) => void, o: Record<string, unknown>) => h("input", { class: "field", type: "number", value: v, ...o, oninput: (e: Event) => { set(+(e.target as HTMLInputElement).value); calc(); } });

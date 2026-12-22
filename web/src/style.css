@@ -161,7 +161,10 @@ main > .grid > .card { animation: rise .38s cubic-bezier(.2, .7, .2, 1) backward
   .nav a[aria-current] { box-shadow: none; background: none; color: var(--accent); }
   .bar { padding-inline: 12px; } .brand { margin-right: auto; }
   main { padding: 10px 10px 90px; } footer { padding: 0 12px 90px; } main:has(+ footer) { padding-bottom: 16px; }
-  .sub .bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .asof { margin-left: 0; white-space: nowrap; }
+  .sub .bar { gap: 6px 8px; } .asof { white-space: nowrap; }
   .hero { font-size: 38px; }
 }
-@media (max-width: 560px) { .c3 { grid-column: span 12; } .find input { width: 104px; } }
+@media (max-width: 560px) {
+  .c3 { grid-column: span 12; } .find input { width: 104px; }
+  .sub .dim { display: none; } .sub .bar { justify-content: space-between; } .sub .seg button { padding: 4px clamp(3px, 1.45vw, 7px); font-size: 12px; } .sub .asof { font-size: 12px; }
+}
