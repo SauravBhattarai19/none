@@ -113,8 +113,8 @@ def sectors():
     the days that cover the most symbols we can't place yet."""
     import duckdb
     paths.ensure()
-    f = paths.RAW / "sectors.json"
-    known = json.loads(f.read_text()) if f.exists() else {}
+    from .clean import site_sectors
+    f, known = paths.RAW / "sectors.json", site_sectors()
     d = duckdb.sql(f"""select regexp_extract(filename, '(\\d{{4}}-\\d{{2}}-\\d{{2}})', 1) as date, symbol
                        from read_parquet('{paths.DAY}/*.parquet', filename=true, union_by_name=true)""").df()
     ss = ShareSansar(delay=1.5)

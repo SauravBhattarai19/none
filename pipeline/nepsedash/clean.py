@@ -65,10 +65,20 @@ def load_raw():
     return df.sort_values(["symbol", "date"]).drop_duplicates(["symbol", "date"], keep="last").reset_index(drop=True), old
 
 
+def site_sectors():
+    """symbol -> ShareSansar's own sector name, from its sector filter and from each company page."""
+    f = paths.RAW / "sectors.json"
+    out = json.loads(f.read_text()) if f.exists() else {}
+    for a in paths.ACTIONS.glob("*.json"):
+        name = json.loads(a.read_text())["info"].get("sector")
+        if name:
+            out.setdefault(a.stem, name)
+    return out
+
+
 def classify(symbols):
     """symbol -> (kind, sector). Sources in order: the site's own sector filter, the old lists, the symbol's ending."""
-    f = paths.RAW / "sectors.json"
-    site = json.loads(f.read_text()) if f.exists() else {}
+    site = site_sectors()
     old = pd.read_csv(paths.REPO / "data" / "sectors.csv").set_index("symbol")["sector"].to_dict()
     kinds = pd.read_csv(paths.REPO / "data" / "security-types.csv").set_index("symbol")["type"].to_dict()
     out, every = {}, set(symbols)

@@ -6,8 +6,8 @@ on:
     # NPT); the later runs are retries and also refresh today's row if the site
     # corrected anything: 15:15, 16:15, 17:15, 19:15 and 22:15 NPT.
     # GitHub starts scheduled runs late or skips them (8-17 h late in Dec 2026),
-    # so an outside cron also starts this workflow through workflow_dispatch:
-    # see hpc/dispatch_update.sh and hpc/README.md.
+    # so an outside cron could also start this workflow through workflow_dispatch:
+    # see old/hpc/. This scraper is only the backup now; the dashboard has its own job (ops/).
     - cron: "30 9,10,11,13,16 * * 0,1,2,3,4,5"
   workflow_dispatch:
   # A change to this workflow runs it once, so a fix is tested right away.
