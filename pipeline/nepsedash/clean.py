@@ -76,24 +76,45 @@ def site_sectors():
     return out
 
 
+def from_name(name):
+    """Sector from a company's registered name, or None. For delisted companies: the site files them
+    under "Merged", a label only known years later, which no test may see."""
+    n = re.sub(r"\(.*?\)", " ", (name or "").split("|")[0].lower())
+    for pattern, sector in ((r"laghu ?bitta|bittiya sanstha|micro ?(finance|credit)|grameen bikas", "Microfinance"), (r"\blife (insurance|assurance)", "Life Insurance"),
+                            (r"re-?insurance", "Others"), (r"insurance", "Non-Life Insurance"), (r"hydro|jal ?vid|power|urja", "Hydropower"),
+                            (r"development bank|(bikas|bikash|vikas) bank", "Development Banks"), (r"\bbank\b", "Commercial Banks"),
+                            (r"financ|merchant|saving|leasing|capital", "Finance"), (r"hotel|resort|tourism", "Hotels & Tourism")):
+        if re.search(pattern, n):
+            return sector
+    return None
+
+
 def classify(symbols):
     """symbol -> (kind, sector). Sources in order: the site's own sector filter, the old lists, the symbol's ending."""
-    site = site_sectors()
+    site, names = site_sectors(), {}
+    for s, x in list(site.items()):
+        if x in ("Merged", "Non Category") and (paths.ACTIONS / f"{s}.json").exists():
+            i = json.loads((paths.ACTIONS / f"{s}.json").read_text())["info"]
+            names[s] = i.get("name") or i.get("title") or ""
     old = pd.read_csv(paths.REPO / "data" / "sectors.csv").set_index("symbol")["sector"].to_dict()
     kinds = pd.read_csv(paths.REPO / "data" / "security-types.csv").set_index("symbol")["type"].to_dict()
+    older = lambda s: OLD_SECTOR.get(old.get(s), old.get(s) if old.get(s) != "Unclassified" else None) or "Others"  # noqa: E731
     out, every = {}, set(symbols)
     for s in symbols:
         name = site.get(s)
         if re.search(r"(PO|P)$", s) and (re.sub(r"PO$", "", s) in every or s[:-1] in every) and name in (None, "Promoter Share"):
             out[s] = ("promoter", "promoter")              # NIMBPO, NICAP...: the promoter class of a listed share
             continue
-        if name:
+        if name in ("Merged", "Non Category"):
+            fund = kinds.get(s) == "mutual_fund" or re.search(r"\b(fund|scheme|yojana)\b", names.get(s, "").lower())
+            kind, sector = "fund" if fund else "equity", from_name(names.get(s)) or older(s)
+        elif name:
             kind, sector = KIND.get(name, "equity"), SECTOR.get(name, name)
         else:
             kind = {"mutual_fund": "fund", "debenture": "debt"}.get(kinds.get(s), "equity" if s in kinds else None)
             if kind is None:
                 kind = "promoter" if re.search(r"(PO|P)$", s) else "debt" if re.search(r"D\d{2,4}", s) else "unknown"
-            sector = OLD_SECTOR.get(old.get(s), old.get(s)) or "Others"
+            sector = older(s)
         out[s] = (kind, sector if kind == "equity" else {"fund": "Mutual Funds"}.get(kind, kind))
     return out
 

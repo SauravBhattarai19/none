@@ -113,10 +113,12 @@ def sectors():
     the days that cover the most symbols we can't place yet."""
     import duckdb
     paths.ensure()
-    from .clean import site_sectors
+    from .clean import classify, site_sectors
     f, known = paths.RAW / "sectors.json", site_sectors()
     d = duckdb.sql(f"""select regexp_extract(filename, '(\\d{{4}}-\\d{{2}}-\\d{{2}})', 1) as date, symbol
                        from read_parquet('{paths.DAY}/*.parquet', filename=true, union_by_name=true)""").df()
+    kind = classify(d["symbol"].unique())
+    d = d[d["symbol"].map(lambda s: kind[s][0] == "unknown")]          # the rest is placed already
     ss = ShareSansar(delay=1.5)
     html = ss._prime()
     names = {a: b.replace("&amp;", "&") for a, b in re.findall(r'<option value="(\d+)"[^>]*>([^<]+)', html)}
@@ -134,7 +136,7 @@ def sectors():
         f.write_text(json.dumps(known, indent=0, sort_keys=True))
         left = set(d["symbol"]) - set(known)
         print(date, "had", n, "unplaced; left", len(left), flush=True)
-        if len(tried) > 40:
+        if len(tried) >= 15:
             break
     print("unplaced:", sorted(left)[:60], flush=True)
 

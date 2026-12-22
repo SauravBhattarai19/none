@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from nepsedash import theories
+from nepsedash import paths, theories
 
 
 def share(n=700, seed=3):
@@ -47,3 +47,16 @@ def test_compiled_trendline_matches_vendored():
         np.testing.assert_allclose(theories.resistance_line(h, c), res, rtol=1e-6)
         a, k = theories.resistance_line(-lo, -c)
         np.testing.assert_allclose((-a, -k), sup, rtol=1e-6)
+
+
+def test_no_sector_that_was_only_known_later():
+    """ShareSansar files delisted companies under "Merged". Used as a sector it would tell a test the future."""
+    from nepsedash import clean
+    assert clean.from_name("Laxmi Bank Limited ( LBL )") == "Commercial Banks"
+    assert clean.from_name("Samriddhi Finance Company Limited (former World Merchant Banking) ( SFCL )") == "Finance"
+    assert clean.from_name("Nagbeli Laghubitta Bikash Bank Limited") == "Microfinance"
+    assert clean.from_name("Surya Life Insurance Company Limited") == "Life Insurance"
+    assert clean.from_name("Everest Insurance Company Limited") == "Non-Life Insurance"
+    if paths.ACTIONS.exists():
+        got = clean.classify(sorted(clean.site_sectors()))
+        assert not {"Merged", "Non Category", "Unclassified"} & {sector for _, sector in got.values()}
