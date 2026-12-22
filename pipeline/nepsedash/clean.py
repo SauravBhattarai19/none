@@ -151,9 +151,11 @@ def adjust(df, div):
     return df
 
 
-def build():
+def build(until=None):
     paths.ensure()
     df, old = load_raw()
+    if until:                      # leave out a session that is still running
+        df = df[df["date"] <= pd.Timestamp(until)]
     q = {"rows": int(len(df)), "first": str(df["date"].min().date()), "last": str(df["date"].max().date()),
          "symbols": int(df["symbol"].nunique()), "filled_from_old_files": int(df["src"].sum())}
     # cross-check with the older files

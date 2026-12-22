@@ -70,7 +70,15 @@ def index_turnover(date):
     return float(r["turnover"].iloc[0]) if len(r) else None
 
 
-def fetch(last_chance):
+def missed(ss, before):
+    """Sessions this machine slept through."""
+    for d in backfill.trading_days("2011-01-01")[-120:]:
+        if d < before and not (paths.DAY / f"{d}.parquet").exists():
+            backfill.write_parquet(ss.day(d), paths.DAY / f"{d}.parquet")
+            log("backfilled prices of", d)
+
+
+def fetch(last_chance, by_hand=False):
     """Bring the raw store up to the newest finished session. Returns its date."""
     ss = ShareSansar(delay=1.5)
     date, table = ss.latest_day()
@@ -86,15 +94,16 @@ def fetch(last_chance):
         msg = f"{date}: share table Rs {ours:,.0f}, NEPSE total {f'Rs {official:,.0f}' if official else 'missing'}"
         if last_chance:
             raise Bad(f"prices still not final at the last try ({msg})")
+        if by_hand:
+            missed(ss, date)
+            date = max(f.stem for f in paths.DAY.glob("*.parquet") if f.stem < date)
+            log("not final yet:", msg, "- using the last finished session,", date)
+            return date
         raise NotYet(msg)
     if not f.exists() or float(pd.read_parquet(f, columns=["turnover"])["turnover"].sum()) != ours:
         backfill.write_parquet(table, f)
         log("stored prices of", date, f"{len(table)} securities")
-    # sessions missed while this machine was off
-    for d in backfill.trading_days("2011-01-01")[-120:]:
-        if d < date and not (paths.DAY / f"{d}.parquet").exists():
-            backfill.write_parquet(ss.day(d), paths.DAY / f"{d}.parquet")
-            log("backfilled prices of", d)
+    missed(ss, date)
     return date
 
 
@@ -142,7 +151,8 @@ def problems(date, before, now):
         out.append(f"{len(wild)} shares moved more than the {lim:.0%} daily limit: {', '.join(wild.index[:6])}")
     if (t["c"] <= 0).any() or t["c"].isna().any():
         out.append("a share has no valid closing price")
-    i = pd.read_parquet(paths.INDEX / "12.parquet").sort_values("date")["close"].tail(2).to_numpy()
+    i = pd.read_parquet(paths.INDEX / "12.parquet").sort_values("date")
+    i = i[i["date"].astype(str).str[:10] <= date]["close"].tail(2).to_numpy()
     if abs(i[1] / i[0] - 1) > 0.09:
         out.append(f"NEPSE index moved {i[1] / i[0] - 1:+.1%} in a day, beyond its 8% halt")
     if before and now["close_differs"] > before.get("close_differs", 0) + 5:
@@ -163,7 +173,7 @@ def analyse(date):
     from . import brokers, clean, marketmodels, panel, publish
     qf = paths.CLEAN / "quality.json"
     before = json.loads(qf.read_text()) if qf.exists() else None
-    now = clean.build()
+    now = clean.build(until=date)
     bad = problems(date, before, now)
     if bad:
         if before:
@@ -276,7 +286,7 @@ def run(a):
     try:
         if a.rehearse_failure:
             raise Bad("rehearsal: this is a test of the failure alarm")
-        date = fetch(last)
+        date = fetch(last, a.now)
         have = fetch_brokers(date, slow_source=a.now or now.time() >= dt.time(17, 25))
         done = s.get("published") == date and (s.get("brokers") == date or not have)
         if done and not a.now:
