@@ -100,7 +100,9 @@ def fetch(last_chance, by_hand=False):
             log("not final yet:", msg, "- using the last finished session,", date)
             return date
         raise NotYet(msg)
-    if not f.exists() or float(pd.read_parquet(f, columns=["turnover"])["turnover"].sum()) != ours:
+    look = ["symbol", "open", "high", "low", "close", "volume", "turnover"]
+    key = lambda t: t[look].sort_values("symbol").reset_index(drop=True).round(4).astype({c: float for c in look[1:]})  # noqa: E731
+    if not f.exists() or not key(pd.read_parquet(f)).equals(key(table)):       # new, or corrected by the source
         backfill.write_parquet(table, f)
         log("stored prices of", date, f"{len(table)} securities")
     missed(ss, date)
@@ -327,7 +329,7 @@ def refresh_companies(n=40):
     seen = pd.read_parquet(sorted(paths.DAY.glob("*.parquet"))[-1], columns=["symbol"])["symbol"]
     old = [f.stem for f in have if f.stem in set(seen) and time.time() - f.stat().st_mtime > 5 * 86400][:n]
     fresh = [s for s in backfill_more.ordinary_shares() if s in set(seen) and not (paths.ACTIONS / f"{s}.json").exists()]
-    backfill_more.companies(fresh + old, again=True)
+    backfill_more.companies((fresh + old)[:n], again=True)
 
 
 def main():
