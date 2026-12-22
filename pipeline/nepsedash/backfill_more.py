@@ -63,13 +63,26 @@ def indices():
         print(i, name, len(df), flush=True)
 
 
+def ordinary_shares():
+    """Traded in the last month first, then the ones that stopped trading (needed for honest history).
+    Bonds, funds and promoter shares have no company reports of their own."""
+    from .clean import classify
+    seen = {}
+    for f in sorted(paths.DAY.glob("*.parquet")):
+        for s in pd.read_parquet(f, columns=["symbol"])["symbol"]:
+            seen[s] = f.stem
+    kind = classify(seen)
+    keep = [s for s in seen if kind[s][0] in ("equity", "unknown") and re.fullmatch(r"[A-Z0-9&-]+", s)]
+    recent = sorted(paths.DAY.glob("*.parquet"))[-20].stem
+    return sorted(keep, key=lambda s: (seen[s] < recent, s))
+
+
 def companies(symbols=None):
     """Fundamentals of the latest quarter, dividends and rights for every listed share."""
     paths.ensure()
     ss = ShareSansar(delay=1.8)
     if symbols is None:
-        t = pd.read_parquet(sorted(paths.DAY.glob("*.parquet"))[-1])
-        symbols = sorted(t["symbol"])
+        symbols = ordinary_shares()
     bad = []
     for n, sym in enumerate(symbols):
         out = paths.ACTIONS / f"{sym}.json"

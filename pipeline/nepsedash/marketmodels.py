@@ -1,7 +1,9 @@
 """Models of the whole market, each against a simple baseline, always out of sample.
 
 Regime     statistical jump model (Shu, Yu & Mulvey 2024) refitted every quarter on past data only
-           vs the plain rule "above the 200-day average". Used only if it does better.
+           and the plain rule "above the 200-day average", both against simply holding NEPSE.
+           The dashboard's bull / sideways / bear word always uses the plain rule: whether the jump
+           model beat it depended on the year the test began (2014: no, 2016: yes), so it isn't robust.
 Volatility GARCH family (`arch`) vs a 20-day moving average of squared returns, judged by QLIKE.
 Ranges     the middle 80% of past outcomes scaled by the volatility forecast, with the share of
            days that really fell inside (coverage).
@@ -59,29 +61,32 @@ def jump_states(r, first, penalties=(10.0, 30.0, 60.0, 100.0), refit=63, lookbac
     return on
 
 
+def label(close):
+    """bull: above the 200-day average and the 50-day average rising. bear: the opposite of both. Otherwise sideways."""
+    c = close.dropna()
+    slope = c.rolling(50).mean().pipe(lambda x: x / x.shift(20) - 1)
+    on = c > c.rolling(200).mean()
+    return pd.Series(np.where(on & (slope > 0), "bull", np.where(~on & (slope < 0), "bear", "sideways")), index=c.index)
+
+
+def after(close, lab, first, days=20):
+    """What followed each state in the past: share of rises and the median move over the next `days` sessions."""
+    c = close.dropna()
+    f = (c.shift(-days) / c - 1)[c.index >= first].dropna()
+    g = lab.reindex(f.index)
+    return {k: {"n": int((g == k).sum()), "up": float((f[g == k] > 0).mean()), "median": float(f[g == k].median())} for k in ("bull", "sideways", "bear")}
+
+
 def regime(close, first="2014-01-01"):
-    """Compare the two regime definitions and describe today with the better one."""
+    """Would switching in and out of NEPSE on either state model have beaten holding it?"""
     c = close.dropna()
     r = c.pct_change().fillna(0)
-    ma50, ma200 = c.rolling(50).mean(), c.rolling(200).mean()
-    rule = (c > ma200).to_numpy()
     k = c.index.searchsorted(pd.Timestamp(first))
-    jump = jump_states(r, pd.Timestamp(first))
-    R = {"hold": r, "average": timing(r, rule), "jump": timing(r, jump)}
     mid = k + (len(c) - k) // 2
+    R = {"hold": r, "average": timing(r, (c > c.rolling(200).mean()).to_numpy()), "jump": timing(r, jump_states(r, pd.Timestamp(first)))}
     res = {n: {"all": stats(x.iloc[k:]), "first": stats(x.iloc[k:mid]), "second": stats(x.iloc[mid:])} for n, x in R.items()}
-    better = all(res["jump"][h]["sharpe"] > res["average"][h]["sharpe"] for h in ("all", "first", "second"))
-    use = "jump" if better else "average"
-    on = jump if better else rule
-    # three words: trend filter, plus whether the 50-day average agrees with it
-    slope = (ma50 / ma50.shift(20) - 1).to_numpy()
-    label = np.where(on & (slope > 0), "bull", np.where(~on & (slope < 0), "bear", "sideways"))
-    fwd = c.shift(-20) / c - 1
-    after = {g: {"n": int((label[k:-20] == g).sum()), "up": float((fwd.iloc[k:-20][label[k:-20] == g] > 0).mean()),
-                 "median": float(fwd.iloc[k:-20][label[k:-20] == g].median())} for g in ("bull", "sideways", "bear")}
-    curves = {n: (1 + x.iloc[k:]).cumprod() for n, x in R.items()}
-    return {"model": use, "tests": res, "label": pd.Series(label, index=c.index), "after20": after, "curves": curves,
-            "beats_hold": res[use]["all"]["sharpe"] > res["hold"]["all"]["sharpe"]}
+    beats = {n: all(res[n][w]["cagr"] > res["hold"][w]["cagr"] for w in ("all", "first", "second")) for n in ("average", "jump")}
+    return {"tests": res, "beats": beats, "from": str(c.index[k].date())}
 
 
 def volatility(close, first="2014-01-01", refit=21):
@@ -89,9 +94,9 @@ def volatility(close, first="2014-01-01", refit=21):
     from arch import arch_model
     r = 100 * np.log(close.dropna()).diff().dropna()
     k = r.index.searchsorted(pd.Timestamp(first))
+    ahead = {"average": float(r.pow(2).tail(20).mean())}          # variance expected for the NEXT session
     F = {"average": r.pow(2).rolling(20).mean().shift(1)}
     specs = {"garch": dict(vol="GARCH", p=1, q=1), "gjr": dict(vol="GARCH", p=1, o=1, q=1), "egarch": dict(vol="EGARCH", p=1, o=1, q=1)}
-    last = {}
     for name, sp in specs.items():
         f = np.full(len(r), np.nan)
         for s in range(k, len(r), refit):
@@ -102,12 +107,12 @@ def volatility(close, first="2014-01-01", refit=21):
                 v = fit.forecast(horizon=1, start=s - 1, reindex=False).variance.to_numpy()[:, 0]
             m = min(refit, len(r) - s)
             f[s:s + m] = v[:m]
-            last[name] = fit
+            ahead[name] = float(v[-1])
         F[name] = pd.Series(f, index=r.index)
     act = r.pow(2).clip(lower=1e-4)
     q = {n: float((act / x + np.log(x)).iloc[k:].replace([np.inf, -np.inf], np.nan).mean()) for n, x in F.items()}
     win = min(q, key=q.get)
-    return {"model": win, "qlike": q, "forecast": np.sqrt(F[win]) / 100, "returns": r / 100, "start": r.index[k]}
+    return {"model": win, "qlike": q, "forecast": np.sqrt(F[win]) / 100, "next": float(np.sqrt(ahead[win]) / 100), "returns": r / 100, "start": r.index[k]}
 
 
 def ranges(vol, horizons=(1, 5, 21), level=0.8):
@@ -123,7 +128,7 @@ def ranges(vol, horizons=(1, 5, 21), level=0.8):
         ok = z.notna() & lo.notna()
         ok.iloc[:k] = False
         inside = ((z >= lo) & (z <= hi))[ok]
-        now = float(s.iloc[-1]) * np.sqrt(h)
+        now = vol["next"] * np.sqrt(h)
         zz = z.dropna()
         out[h] = {"low": float(np.exp(zz.quantile((1 - level) / 2) * now) - 1), "high": float(np.exp(zz.quantile((1 + level) / 2) * now) - 1),
                   "level": level, "coverage": float(inside.mean()), "n": int(len(inside))}

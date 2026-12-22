@@ -56,10 +56,7 @@ def main(fast=False):
     c = m.index["close"].ffill()
     first = m.cal[start]
     g = marketmodels.regime(c, first)
-    lab = g["label"]
-    since = lab.index[::-1][int((lab[::-1] != lab.iloc[-1]).argmax()) - 1] if (lab != lab.iloc[-1]).any() else lab.index[0]
-    now = {"label": lab.iloc[-1], "since": str(since.date()), "history": {"t": publish.ymd(lab.index[-1200:]), "v": [{"bull": 1, "sideways": 0, "bear": -1}[x] for x in lab.iloc[-1200:]]}, "after20": g["after20"]}
-    log("regime", g["model"], "beats holding:", g["beats_hold"])
+    log("state models beat holding:", g["beats"])
     v = marketmodels.volatility(c, first)
     log("volatility", v["model"])
     refs = {"nepse": rets["nepse"].reindex(m.cal).fillna(0).to_numpy(), "basket": rets["basket"].reindex(m.cal).fillna(0).to_numpy(), "momentum": rets["momentum|D"].reindex(m.cal).fillna(0).to_numpy()}
@@ -68,7 +65,7 @@ def main(fast=False):
     log("ranking model passes:", judged["passes"])
     alloc = allocate.compare(m, start)
     log("weights", alloc["better_risk"])
-    res["models"] = {"regime": {"model": g["model"], "tests": g["tests"], "beats_hold": g["beats_hold"], "now": now}, "volatility": {"model": v["model"], "qlike": v["qlike"], "today": float(v["forecast"].iloc[-1])},
+    res["models"] = {"regime": g, "volatility": {"model": v["model"], "qlike": v["qlike"], "today": v["next"]},
                      "ranges": marketmodels.ranges(v), "ranker": {**judged, **info, "top": score.iloc[-1].dropna().nlargest(30).index.tolist() if judged["passes"] else []}, "weights": alloc}
     old = paths.RESULTS / "weekly.json"
     if fast:

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import talib
 
-from . import bars, brokers, evaluate, fundamentals, levels, paths, rotation
+from . import bars, evaluate, fundamentals, levels, marketmodels, paths, rotation
 from .rules import _asof, rules, side_cost
 from .theories import PARAMS, THEORIES, candle_signals, indicators
 
@@ -176,6 +176,14 @@ def strength_gauge(m, index):
     return {"value": float(np.mean(list(parts.values()))), "parts": parts}
 
 
+def regime_now(ic, first):
+    lab = marketmodels.label(ic)
+    change = np.flatnonzero((lab != lab.shift()).to_numpy())[-1]
+    h = lab.tail(1200)
+    return {"label": lab.iloc[-1], "since": lab.index[change], "history": {"t": ymd(h.index), "v": h.map({"bull": 1, "sideways": 0, "bear": -1}).tolist()},
+            "after20": marketmodels.after(ic, lab, pd.Timestamp(first))}
+
+
 def publish(m, results, now=None):
     """results: dict with 'badges' (evaluate output), 'bench', 'curves', 'models', ... from the weekly job."""
     today = m.cal[-1]
@@ -276,7 +284,6 @@ def publish(m, results, now=None):
         n, P, cc = KEEP_BARS[tf], PARAMS[tf], b["c"].to_numpy(float)
         ix[tf] = {"t": ymd(b.index[-n:]), **{k: np.round(b[k].to_numpy(float)[-n:], 2) for k in "ohlc"}, "v": sig(b["v"].to_numpy(float)[-n:], 4),
                   "ma1": np.round(talib.SMA(cc, P["fast"])[-n:], 2), "ma3": np.round(talib.SMA(cc, P["slow"])[-n:], 2)}
-    lab = results["models"]["regime"]
     write("market.json", {
         "index": ix, "index_ret": rotation.range_returns(ic.to_frame("n"), today).loc["n"].to_dict(), "chg": float(ic.iloc[-1] / ic.iloc[-2] - 1),
         "breadth": {tf: breadth(m, tf) for tf in bars.TIMEFRAMES}, "gauge": strength_gauge(m, index),
@@ -285,7 +292,7 @@ def publish(m, results, now=None):
         "rrg": {tf: rotation.rrg(sp, ic, tf) for tf in bars.TIMEFRAMES},
         "months": _months(sp, ic), "turnover": {"t": ymd(m.cal[-250:]), "v": sig(index["turnover"].tail(250).to_numpy(), 4)},
         "adv": int((chg[act] > 0).sum()), "dec": int((chg[act] < 0).sum()), "same": int((chg[act] == 0).sum()),
-        "regime": lab["now"], "fan": results["models"]["ranges"],
+        "regime": regime_now(ic, results["bench"]["from"]), "fan": results["models"]["ranges"],
     })
     write("theories.json", {"defs": {t: {"name": d[0], "family": d[1], "rule": d[2], "source": d[3]} for t, d in THEORIES.items()}, "params": PARAMS, "results": badges,
                             "bench": results["bench"], "curves": results["curves"], "overfit": results["overfit"], "forward": results.get("forward"), "search": results.get("search")})
