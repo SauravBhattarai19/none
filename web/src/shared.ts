@@ -122,12 +122,12 @@ export function radar(r: Row, span: number, height: number) {
   return c.el;
 }
 export function sectorMetrics(sh: Share, r: Row, span: number) {
-  const c = card("Key ratios for this sector", span, { note: r.period ?? "", info: "Bar: this company. Thin line: the middle company of its sector. Red mark: the regulator's limit where there is one." });
+  const c = card("Key ratios for this sector", span, { note: r.period ?? "", info: "Bar: this company. Thin line: the middle company of its sector. Red mark: Nepal Rastra Bank's limit, drawn only where a source confirms it." });
   const rows = sh.metrics.filter((m) => ok(m.v));
   if (!rows.length) { c.body.append(empty("The latest report has no ratios for this share.")); return c.el; }
   c.body.append(h("div", { style: "display:grid;gap:13px" }, rows.map((m) => {
     const v = m.v as number, max = Math.max(Math.abs(v), m.med ?? 0, m.line ?? 0) * 1.12 || 1, u = m.unit === "%" ? "%" : m.unit === "x" ? "x" : "", good = m.up == null || !ok(m.med) ? null : m.up ? v >= m.med : v <= m.med;
-    return h("div", { tip: `<b>${esc(m.label)}</b><br>${num(v, 2)}${u}, sector middle ${num(m.med, 2)}${u}${ok(m.line) ? `<br>Regulator's limit ${num(m.line, 1)}${u}` : ""}${good == null ? "" : `<br>${good ? "Better" : "Worse"} than the sector`}` },
+    return h("div", { tip: `<b>${esc(m.label)}</b><br>${num(v, 2)}${u}, sector middle ${num(m.med, 2)}${u}${ok(m.line) ? `<br>Nepal Rastra Bank limit ${num(m.line, 1)}${u}` : ""}${good == null ? "" : `<br>${good ? "Better" : "Worse"} than the sector`}` },
       h("div", { style: "display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px" }, h("span", { class: "dim" }, m.label), h("b", { class: "num" }, `${num(v, 2)}${u}`, good == null ? null : h("span", { class: good ? "up" : "down" }, good ? " ▲" : " ▼"))),
       h("div", { class: "meter" }, h("i", { style: `width:${Math.max(0, (100 * v) / max)}%` }), ok(m.med) ? h("u", { style: `left:${(100 * m.med) / max}%` }) : null, ok(m.line) ? h("u", { style: `left:${(100 * m.line) / max}%;background:var(--bad)` }) : null));
   })));

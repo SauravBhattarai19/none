@@ -247,8 +247,8 @@ def publish(m, results, now=None):
         write(f"s/{s}.json", {
             "s": s, "name": f["name"], "sector": f["sector"], "tf": tfs, "flows": flows.get(s, {}),
             "accum": {"t": ymd(acc.index), "v": acc.round(3)} if acc is not None and len(acc) else None,
-            "metrics": [{"k": k, "label": lab, "unit": u, "up": up, "line": line, "v": f.get(k), "med": med[k].median() if k in med else None}
-                        for k, lab, u, up, line in fundamentals.METRICS[gname]],
+            "metrics": [{"k": k, "label": lab, "unit": u, "up": up, "line": fundamentals.LIMITS.get((k, f["sector"])), "v": f.get(k), "med": med[k].median() if k in med else None}
+                        for k, lab, u, up in fundamentals.METRICS[gname]],
             "dividends": [{"y": r.year, "b": r.bonus, "c": r.cash, "d": r.book_close if pd.notna(r.book_close) else None} for r in d.sort_values("year").itertuples()] if d is not None else [],
             "rights": [{"r": r.ratio, "d": (r.book_close if pd.notna(r.book_close) else r.opens) if pd.notna(r.opens) or pd.notna(r.book_close) else None, "p": r.price} for r in rr.itertuples()] if rr is not None else [],
             "quarters": len(list(q.glob("*.json"))) if q.exists() else 0,

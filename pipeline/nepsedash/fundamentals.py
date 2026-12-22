@@ -132,15 +132,17 @@ def build(price, sector, strength, div, today):
     return d
 
 
-# what the Investor page shows per sector: key, label, unit, higher is better, regulator's line
+# what the Investor page shows per sector: key, label, unit, higher is better
 METRICS = {
-    "lender": [("npl", "Bad loans (NPL)", "%", False, 5.0), ("car", "Capital adequacy", "%", True, 11.0), ("cd", "Credit to deposit", "%", None, 90.0),
-               ("cover", "Provision cover", "%", True, 100.0), ("cost_funds", "Cost of funds", "%", False, None), ("base_rate", "Base rate", "%", False, None)],
-    "insurer": [("solvency", "Solvency", "x", True, 1.5), ("claims_ratio", "Claims / premium", "%", False, None), ("roe", "Return on equity", "%", True, None),
-                ("roa", "Return on assets", "%", True, None)],
-    "other": [("debt_equity", "Debt / equity", "x", False, None), ("current", "Current ratio", "x", True, 1.0), ("roe", "Return on equity", "%", True, None),
-              ("roa", "Return on assets", "%", True, None)],
+    "lender": [("npl", "Bad loans (NPL)", "%", False), ("car", "Capital adequacy", "%", True), ("cd", "Credit to deposit", "%", None),
+               ("cover", "Provision cover", "%", True), ("cost_funds", "Cost of funds", "%", False), ("base_rate", "Base rate", "%", False)],
+    "insurer": [("solvency", "Solvency", "x", True), ("claims_ratio", "Claims / premium", "%", False), ("roe", "Return on equity", "%", True), ("roa", "Return on assets", "%", True)],
+    "other": [("debt_equity", "Debt / equity", "x", False), ("current", "Current ratio", "x", True), ("roe", "Return on equity", "%", True), ("roa", "Return on assets", "%", True)],
 }
+# Nepal Rastra Bank limits, only where a source was found. Development banks differ by class (10 or 11), so none is drawn.
+# Capital: kathmandupost.com/money/2017/05/16 (2017; recheck against the current Unified Directive).
+# Credit to deposit: "should not exceed 90%", NRB key financial indicators, Chaitra 2082.
+LIMITS = {("car", "Commercial Banks"): 11.0, ("car", "Finance"): 11.0, ("car", "Microfinance"): 8.0, ("cd", "Commercial Banks"): 90.0, ("cd", "Development Banks"): 90.0}
 
 
 def group(sector):
