@@ -6,8 +6,8 @@
   * bought shares can't be sold before they settle (T+2)
   * commission, SEBON fee, DP charge and gains tax at the rates of that date
   * a share that stops trading for good is closed at its last price
-Each position starts with one unit of money and drifts; with fewer than SLOTS
-positions the rest sits in cash at 0%. vectorbt is used in the tests to check the
+Every share the rule picks is held: each position starts with one unit of money and drifts;
+with fewer than SLOTS positions the rest sits in cash at 0%. vectorbt is used in the tests to check the
 arithmetic (without the NEPSE-only rules it doesn't know).
 """
 import numpy as np

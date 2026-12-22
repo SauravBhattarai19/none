@@ -24,7 +24,7 @@ export async function signals(root: HTMLElement) {
   top.body.append(h("div", { style: "font-weight:620;font-size:12.5px;margin:14px 0 4px", tip: "Weak theories came out ahead overall, but not in both halves of the test or possibly by luck." }, "For study only: weak theories that just switched to hold"), watch.length ? rows(watch) : h("div", { class: "note" }, `None on this ${TF_NAME[state.tf]} bar.`));
 
   // ---- score of the tests
-  const sc = card("How the theories did", 5, { info: `Every theory was tested the same way since ${day(th.bench.from)}: up to 10 shares at a time, bought the next day at the average price, after commission, fees, tax and slippage. Compared with ${bench}.` });
+  const sc = card("How the theories did", 5, { info: `Every theory was tested the same way since ${day(th.bench.from)}: equal money in every share it picks (cash when it picks fewer than 10), bought the next day at the average price, after commission, fees, tax and slippage. Compared with ${bench}.` });
   g.append(sc.el);
   const col: Record<BadgeName, string> = { proven: "--up", weak: "--warn", failed: "--flat", short: "--line2" }, names: BadgeName[] = ["proven", "weak", "failed", "short"];
   sc.body.append(h("div", { style: "display:flex;gap:2px;height:28px" }, names.filter((b) => count(b)).map((b) => h("i", { style: `flex:${count(b)};background:var(${col[b]});border-radius:4px`, tip: `<b>${BADGE[b].name}: ${count(b)}</b><br>${BADGE[b].text}` }))),

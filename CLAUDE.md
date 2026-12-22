@@ -27,7 +27,7 @@ Raw data, results and logs live **outside git** in `~/nepse-store` (env `NEPSE_S
 - `clean.py` validates (pandera), classifies securities, adjusts for bonus, rights and cash → `clean/daily.parquet`. Columns `o h l c` are price-adjusted, `tr` is total return, `eff` the true daily change.
 - `bars.py` daily/weekly/monthly bars, `is_closed`; unfinished bars are drawn but never used for a decision.
 - `theories.py` 31 textbook rules, one place, `PARAMS` per timeframe. `vendor/` holds MIT-licensed pattern code (neurotrader888).
-- `panel.py` the market as sessions × shares plus every theory's state. `engine.py` the numba backtest: 10 slots, decide at the close, buy at the next session's average price, dated costs, limits, settlement (`rules.py`, `config/market_rules.toml`).
+- `panel.py` the market as sessions × shares plus every theory's state. `engine.py` the numba backtest: equal money in every share a theory picks (cash when fewer than 10), decide at the close, buy at the next session's average price, dated costs, limits, settlement (`rules.py`, `config/market_rules.toml`).
 - `evaluate.py` badges by `config/badges.toml`. `ranker.py`, `search.py`, `allocate.py`, `marketmodels.py` are models, each judged against simple baselines.
 - `publish.py` writes the JSON in `web/public/data`. `weekly.py` heavy, `daily.py` light.
 
