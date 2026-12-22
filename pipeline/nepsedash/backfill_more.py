@@ -1,0 +1,100 @@
+"""The shorter backfills: broker trades since 2025, every index since 2011, companies."""
+import json
+import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
+
+from . import paths
+from .backfill import trading_days, write_parquet
+from .sources import floorsheet as fs
+from .sources.sharesansar import ShareSansar, SourceError
+
+FLOOR_FROM = "2025-01-01"
+
+
+def floorsheet():
+    paths.ensure()
+    todo = [d for d in trading_days(FLOOR_FROM) if not (paths.FLOOR / f"{d}.parquet").exists()]
+    print(len(todo), "days", flush=True)
+
+    def one(d):
+        try:
+            df = fs.from_archive(d)
+        except Exception as e:  # noqa: BLE001 - reported, retried next run
+            return d, f"ERR {e}"
+        if df is None:
+            return d, "missing"
+        write_parquet(df, paths.FLOOR / f"{d}.parquet")
+        return d, "ok"
+
+    with ThreadPoolExecutor(4) as ex:
+        res = list(ex.map(one, todo))
+    print("not ok:", [r for r in res if r[1] != "ok"], flush=True)
+
+
+def index_ids(ss):
+    html = ss._request("GET", "/index-history-data")
+    return {int(a): re.sub(r"&amp;", "&", b).strip() for a, b in re.findall(r'<option value="(\d+)"[^>]*>([^<]+)', html)}
+
+
+def indices():
+    paths.ensure()
+    ss = ShareSansar(delay=1.0)
+    ss.s.headers.pop("X-Requested-With")
+    ids = index_ids(ss)
+    ss.s.headers["X-Requested-With"] = "XMLHttpRequest"
+    print(ids, flush=True)
+    (paths.INDEX / "ids.json").write_text(json.dumps(ids, indent=1))
+    end = max(trading_days("2020-01-01"))
+    for i, name in ids.items():
+        out = paths.INDEX / f"{i}.parquet"
+        old = pd.read_parquet(out) if out.exists() else None
+        start = old["date"].max() if old is not None else "2011-01-01"
+        try:
+            new = ss.index_history(i, start, end)
+        except SourceError as e:
+            print("FAIL", name, e, flush=True)
+            continue
+        df = new if old is None else pd.concat([old[~old["date"].isin(new.get("date", []))], new])
+        if len(df):
+            write_parquet(df.sort_values("date"), out)
+        print(i, name, len(df), flush=True)
+
+
+def companies(symbols=None):
+    """Fundamentals of the latest quarter, dividends and rights for every listed share."""
+    paths.ensure()
+    ss = ShareSansar(delay=1.8)
+    if symbols is None:
+        t = pd.read_parquet(sorted(paths.DAY.glob("*.parquet"))[-1])
+        symbols = sorted(t["symbol"])
+    bad = []
+    for n, sym in enumerate(symbols):
+        out = paths.ACTIONS / f"{sym}.json"
+        if out.exists():
+            continue
+        try:
+            info = ss.company(sym)
+            if not info["companyid"]:
+                raise SourceError("no company id")
+            q = ss.quarterly(info)
+            rec = {"info": info, "dividends": ss.dividends(info["companyid"]), "rights": ss.rights(info["companyid"])}
+        except (SourceError, ValueError) as e:
+            bad.append(sym)
+            print("FAIL", sym, e, flush=True)
+            continue
+        if q["items"]:
+            p = re.sub(r"\W+", "-", q["period"] or "unknown")
+            d = paths.FUND / sym
+            d.mkdir(exist_ok=True)
+            (d / f"{p}.json").write_text(json.dumps(q))
+        out.write_text(json.dumps(rec))
+        if n % 50 == 0:
+            print(n, sym, flush=True)
+    print("failed", bad, flush=True)
+
+
+if __name__ == "__main__":
+    globals()[sys.argv[1]]()

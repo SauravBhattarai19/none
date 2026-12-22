@@ -1,0 +1,88 @@
+# NEPSE trading rules and costs, by the date they took effect.
+# Checked 2026-12-22. The backtests use the row in force on each trade date.
+# "confidence" says how well a row is sourced: high = reported by ShareSansar from
+# the SEBON/Gazette notice, medium = press reports or partly reconstructed.
+checked = 2026-12-22
+
+[session]
+timezone = "Asia/Kathmandu"
+open = "11:00"
+close = "15:00"
+settlement_days = 2                # T+2, in trading days
+short_selling = false
+
+[[week]]                           # trading weekdays, Monday = 0
+from = 2000-01-01
+days = [6, 0, 1, 2, 3]
+[[week]]
+from = 2026-04-10                  # Monday-Friday after the April 2026 change
+days = [0, 1, 2, 3, 4]
+source = "https://nepsetrading.com/news/nepse-announces-new-trading-schedule-stock-market-to-operate-monday-to-friday-only?lang=en"
+
+[[price_limit]]                    # percent from the previous close
+from = 2000-01-01
+percent = 10.0
+[[price_limit]]
+from = 2026-04-20
+percent = 15.0
+source = "https://kharchapatra.com/blog/nepse-settlement-t2-circuit-breaker-nepal"
+
+[index_halt]                       # since 2026-04-20
+first = { percent = 5.0, minutes = 15 }
+second = { percent = 8.0, minutes = 0 }   # trading ends for the day
+
+# Commission: [trade value up to (Rs), percent]; the last row covers everything above.
+[[commission]]
+from = 2000-01-01
+slabs = [[50000, 1.0], [500000, 0.9], [1000000, 0.8], [1e15, 0.7]]
+confidence = "medium"
+[[commission]]
+from = 2016-07-24
+slabs = [[50000, 0.60], [500000, 0.55], [2000000, 0.50], [10000000, 0.45], [1e15, 0.40]]
+confidence = "medium"
+[[commission]]
+from = 2020-12-27
+slabs = [[50000, 0.40], [500000, 0.37], [2000000, 0.34], [10000000, 0.30], [1e15, 0.27]]
+confidence = "medium"
+[[commission]]
+from = 2024-05-14
+slabs = [[50000, 0.36], [500000, 0.33], [2000000, 0.306], [10000000, 0.27], [1e15, 0.243]]
+minimum = 10.0
+confidence = "high"
+source = "https://www.sharesansar.com/newsdetail/sebon-announces-10-reduction-in-stockbrokers-commission-rates-effective-jestha-01-2024-05-07"
+
+[fees]
+sebon_percent = 0.015              # each side
+dp_charge = 25.0                   # Rs per company per day, counted on both sides to be safe
+
+# Capital gains tax for resident individuals: percent of the gain, by holding period.
+[[gains_tax]]
+from = 2000-01-01
+short = 5.0
+long = 5.0
+confidence = "medium"
+[[gains_tax]]
+from = 2021-07-16
+short = 7.5                        # held 365 days or less
+long = 5.0
+confidence = "medium"
+[[gains_tax]]
+from = 2026-07-17
+short = 10.0
+long = 7.5
+confidence = "medium"
+[[gains_tax]]
+from = 2026-09-22
+short = 5.0
+long = 3.75
+confidence = "high"
+source = "https://www.sharesansar.com/newsdetail/capital-gains-tax-rates-reduced-decision-published-in-gazette-2026-09-22"
+
+[dividend_tax]
+percent = 5.0
+
+[assumptions]                      # ours, not NEPSE's
+trade_value = 100000.0             # Rs per position in the backtests
+slippage_percent = 0.20            # each side, on top of the day's average price
+max_share_of_turnover = 0.10       # a trade may be at most 10% of a normal day's turnover
+min_traded_days = 0.80             # share of the last 60 sessions with trades
