@@ -71,9 +71,12 @@ def classify(symbols):
     site = json.loads(f.read_text()) if f.exists() else {}
     old = pd.read_csv(paths.REPO / "data" / "sectors.csv").set_index("symbol")["sector"].to_dict()
     kinds = pd.read_csv(paths.REPO / "data" / "security-types.csv").set_index("symbol")["type"].to_dict()
-    out = {}
+    out, every = {}, set(symbols)
     for s in symbols:
         name = site.get(s)
+        if re.search(r"(PO|P)$", s) and (re.sub(r"PO$", "", s) in every or s[:-1] in every) and name in (None, "Promoter Share"):
+            out[s] = ("promoter", "promoter")              # NIMBPO, NICAP...: the promoter class of a listed share
+            continue
         if name:
             kind, sector = KIND.get(name, "equity"), SECTOR.get(name, name)
         else:

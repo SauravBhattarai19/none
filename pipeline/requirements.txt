@@ -1,0 +1,24 @@
+# Python 3.12. The daily and weekly jobs need only these.
+duckdb==2.0.1
+pyarrow==27.0.0
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+numba==0.68.1
+requests==2.34.2
+beautifulsoup4==4.15.0
+lxml==6.2.1
+pandera==0.37.1
+TA-Lib==0.8.4
+lightgbm==4.7.0
+arch==9.0.0
+skfolio==1.17.11
+jumpmodels==0.1.1
+purgedcv==1.0.7
+statsmodels==0.15.0
+scikit-learn==1.10.0
+
+# tests
+pytest==9.2.0
+vectorbt==1.2.2
+playwright==1.62.0

@@ -205,9 +205,11 @@ def publish(m, results, now=None):
     turn20 = m.px["t"].fillna(0).tail(20).mean()
     chg = m.px["eff"].iloc[-1]
     form = forming(m)
+    # the session on which each timeframe's last finished bar closed
+    closed = {tf: m.cal[np.flatnonzero(m.view[tf] == m.view[tf][-1])[0]] for tf in bars.TIMEFRAMES}
     elig = m.elig.iloc[-1]
 
-    per_tf, signals = {}, []
+    per_tf, signals, record = {}, [], []
     for tf in bars.TIMEFRAMES:
         i = int(m.view[tf][-1])                     # last finished bar
         S, X = m.states[tf], m.extras[tf]
@@ -218,12 +220,12 @@ def publish(m, results, now=None):
         per_tf[tf] = {"trend": trend, "on": on, "new": new, **{k: X[k].iloc[i] for k in ("near_high", "vol_ratio", "adx", "cmf", "rs_rank") if k in X},
                       "accum": X["accum"].iloc[i] if "accum" in X else None, "tight": pat["tight"].iloc[i]}
         for t in S:
-            b = badges.get(f"{t}|{tf}", {})
-            if b.get("badge") != "proven":
-                continue
-            for s in new[t].index[new[t]]:
+            b = badges.get(f"{t}|{tf}", {}).get("badge")
+            for s in new[t].index[new[t]] if b in ("proven", "weak") else ():
                 if s in act and elig[s]:
-                    signals.append({"s": s, "tf": tf, "theory": t, "date": m.periods[tf][i] if tf == "D" else None, "price": float(price[s])})
+                    record.append({"date": str(closed[tf])[:10], "timeframe": tf, "theory": t, "symbol": s, "badge": b, "price": round(float(m.px["c"][s].ffill()[closed[tf]]), 2)})
+                    if b == "proven":
+                        signals.append({"s": s, "tf": tf, "theory": t, "date": closed[tf], "price": record[-1]["price"]})
 
     # ------------------------------------------------ one file per share
     groups = {s: g.set_index("date")[["o", "h", "l", "c", "v", "t"]] for s, g in m.long.groupby("symbol") if s in set(act)}
@@ -306,13 +308,13 @@ def publish(m, results, now=None):
     now = now or dt.datetime.now(ZoneInfo("Asia/Kathmandu"))
     write("meta.json", {
         "as_of": today, "generated": now.isoformat(timespec="minutes"), "forming": form,
-        "closed": {tf: m.cal[np.flatnonzero(m.view[tf] == m.view[tf][-1])[0]] if tf != "D" else today for tf in bars.TIMEFRAMES},
+        "closed": closed,
         "sources": {"prices": today, "brokers": flow_date, "fundamentals": F["period"].mode().iloc[0] if F["period"].notna().any() else None, "tests": results["tested"]},
         "missing": {"fundamentals": int(F["eps"].isna().sum()), "shares": len(act)},
         "quality": quality, "fees": {"slabs": fee["slabs"], "min": fee.get("minimum", 0), "sebon": rules()["fees"]["sebon_percent"], "dp": rules()["fees"]["dp_charge"],
                                      "tax_short": tax["short"], "tax_long": tax["long"], "side": side_cost(today.date())},
         "limit": _asof("price_limit", today.date())["percent"], "badge_rule": evaluate.config()})
-    return {"shares": len(act), "signals": len(signals)}
+    return {"shares": len(act), "signals": len(signals), "log": record}
 
 
 def _months(sp, ic, n=24):

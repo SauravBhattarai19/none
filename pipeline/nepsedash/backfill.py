@@ -18,8 +18,11 @@ INDICES = {12: "NEPSE", 16: "Sensitive", 10: "Float"}   # names of the rest are 
 
 def trading_days(start):
     """Days the NEPSE index has a value: the exchange's own calendar."""
-    d = pd.read_csv(paths.REPO / "data" / "nepse-index.csv", usecols=["published_date"])["published_date"]
-    return sorted(x for x in d.astype(str).unique() if x >= start)
+    d = set(pd.read_csv(paths.REPO / "data" / "nepse-index.csv", usecols=["published_date"])["published_date"].astype(str))
+    f = paths.INDEX / "12.parquet"
+    if f.exists():
+        d |= set(pd.read_parquet(f, columns=["date"])["date"].astype(str).str[:10])
+    return sorted(x for x in d if x >= start)
 
 
 def write_parquet(df, path):

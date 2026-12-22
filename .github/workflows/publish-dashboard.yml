@@ -1,0 +1,60 @@
+name: publish-dashboard
+# The update job on the owner's machine pushes the finished site to the branch `site`, then a small
+# status file to main. That push starts this workflow: publish the site, and open an issue if the
+# update failed (closed again by the next good update).
+on:
+  push:
+    branches: [main]
+    paths: ["data/live/status.json", ".github/workflows/publish-dashboard.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: publish-dashboard
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: site
+      - run: rm -rf .git
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+      - id: pages
+        uses: actions/deploy-pages@v4
+
+  alarm:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: data-alarm
+    steps:
+      - uses: actions/checkout@v5
+      - name: Open or close the alarm
+        run: |
+          ok=$(jq -r .ok data/live/status.json); asof=$(jq -r .as_of data/live/status.json)
+          gh label create "$LABEL" --color d93f0b --description "Dashboard update failed or missed" --force
+          if [ "$ok" = true ]; then
+            for n in $(gh issue list --label "$LABEL" --state open --json number --jq '.[].number'); do
+              gh issue close "$n" --comment "Working again: the dashboard shows data of $asof."
+            done
+          else
+            { echo "The update stopped, so nothing new was published. The site still shows **$asof**."; echo
+              echo '```'; jq -r .message data/live/status.json; echo '```'; echo
+              echo "It tries again every 15 minutes until 18:30 Nepal time. Recovery steps are in the README."; } > /tmp/body.md
+            n=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+            if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/body.md
+            else gh issue create --title "Dashboard update failed ($(date -u +%F))" --label "$LABEL" --body-file /tmp/body.md; fi
+          fi

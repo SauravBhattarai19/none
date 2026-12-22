@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from . import bars, brokers, paths, theories
+from .clean import OPEN_OK
 from .rules import gains_tax, price_limit_series, rules, side_cost_series
 
 WORKERS = int(os.environ.get("NEPSE_WORKERS", "24"))
@@ -82,6 +83,9 @@ def compute(m, tfs=bars.TIMEFRAMES, workers=WORKERS):
         end = pd.Series(range(len(key)), index=key).groupby(level=0).last().reindex(P).to_numpy()
         gap = {"D": 5, "W": 2, "M": 1}[tf]
         S = {k: pd.DataFrame({s: res[s][tf][0][k] for s in m.syms}).reindex(P).astype("float32").ffill(limit=gap).fillna(0).astype(bool) for k in theories.PER_SHARE}
+        for k in theories.PER_SHARE:                       # no true opening prices before this day: these rules can't be judged on it
+            if theories.THEORIES[k][4]:
+                S[k].loc[S[k].index < OPEN_OK] = False
         X = {k: pd.DataFrame({s: res[s][tf][1][k] if k in res[s][tf][1] else np.nan for s in m.syms}).reindex(P) for k in KEEP}
         X = {k: x.astype(float).ffill(limit=gap) for k, x in X.items()}
         at_end = lambda d: d.iloc[end].set_axis(P)  # noqa: E731,B023

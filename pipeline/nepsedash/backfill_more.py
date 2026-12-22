@@ -39,15 +39,14 @@ def index_ids(ss):
     return {int(a): re.sub(r"&amp;", "&", b).strip() for a, b in re.findall(r'<option value="(\d+)"[^>]*>([^<]+)', html)}
 
 
-def indices():
+def indices(until=None):
     paths.ensure()
     ss = ShareSansar(delay=1.0)
     ss.s.headers.pop("X-Requested-With")
     ids = index_ids(ss)
     ss.s.headers["X-Requested-With"] = "XMLHttpRequest"
-    print(ids, flush=True)
     (paths.INDEX / "ids.json").write_text(json.dumps(ids, indent=1))
-    end = max(trading_days("2020-01-01"))
+    end = until or max(trading_days("2020-01-01"))
     for i, name in ids.items():
         out = paths.INDEX / f"{i}.parquet"
         old = pd.read_parquet(out) if out.exists() else None
@@ -60,7 +59,6 @@ def indices():
         df = new if old is None else pd.concat([old[~old["date"].isin(new.get("date", []))], new])
         if len(df):
             write_parquet(df.sort_values("date"), out)
-        print(i, name, len(df), flush=True)
 
 
 def ordinary_shares():
@@ -77,7 +75,7 @@ def ordinary_shares():
     return sorted(keep, key=lambda s: (seen[s] < recent, s))
 
 
-def companies(symbols=None):
+def companies(symbols=None, again=False):
     """Fundamentals of the latest quarter, dividends and rights for every listed share."""
     paths.ensure()
     ss = ShareSansar(delay=1.8)
@@ -86,7 +84,7 @@ def companies(symbols=None):
     bad = []
     for n, sym in enumerate(symbols):
         out = paths.ACTIONS / f"{sym}.json"
-        if out.exists():
+        if out.exists() and not again:
             continue
         try:
             info = ss.company(sym)
@@ -106,7 +104,8 @@ def companies(symbols=None):
         out.write_text(json.dumps(rec))
         if n % 50 == 0:
             print(n, sym, flush=True)
-    print("failed", bad, flush=True)
+    if bad:
+        print("failed", bad, flush=True)
 
 
 def sectors():

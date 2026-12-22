@@ -74,7 +74,11 @@ export function get<T>(name: string): Promise<T> {
   return p as Promise<T>;
 }
 export const load = {
-  meta: async () => { const m = await get<Meta>("meta"); version ||= m.generated.replace(/\D/g, ""); return m; },
+  meta: async () => {
+    const m = await get<Meta>("meta");
+    if (!version) { version = m.generated.replace(/\D/g, ""); try { const r = await fetch("./data/status.json", { cache: "no-cache" }); if (r.ok) m.status = await r.json(); } catch { /* local build: no status yet */ } }
+    return m;
+  },
   stocks: () => get<Stocks>("stocks"), market: () => get<Market>("market"), theories: () => get<Theories>("theories"), signals: () => get<Signals>("signals"),
   models: () => get<Models>("models"), brokers: () => get<Record<string, string>>("brokers"), returns: () => get<Returns>("returns"), share: (s: string) => get<Share>(`s/${s}`),
 };

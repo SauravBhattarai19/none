@@ -91,8 +91,9 @@ def build(price, sector, strength, div, today):
     y = div[div["book_close"].notna()]
     recent = y[(y["book_close"] <= today) & (y["book_close"] > today - pd.Timedelta(days=365))].groupby("symbol")["cash"].sum()
     five = y[(y["book_close"] <= today) & (y["book_close"] > today - pd.Timedelta(days=5 * 365))]
-    d["cash_yield"] = (100 * recent.reindex(d.index) / d["price"]).fillna(0)
-    d["paid_years"] = five[(five["cash"] + five["bonus"]) > 0].groupby("symbol")["year"].nunique().reindex(d.index).fillna(0).clip(upper=5)
+    known = d["name"].notna()                              # company page read at least once; otherwise missing, not zero
+    d["cash_yield"] = (100 * recent.reindex(d.index) / d["price"]).fillna(0).where(known)
+    d["paid_years"] = five[(five["cash"] + five["bonus"]) > 0].groupby("symbol")["year"].nunique().reindex(d.index).fillna(0).clip(upper=5).where(known)
 
     # ---- fair value: three textbook methods, shown as a range
     ok = d["pe"].between(1, 200)

@@ -81,6 +81,29 @@ def main(fast=False):
     return m, res
 
 
+def job(fast):
+    """What cron runs on Saturdays: test everything again, then rebuild the site with the new badges."""
+    import argparse
+    import fcntl
+    import traceback
+
+    from . import daily
+    with open(paths.STORE / "run.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            daily.log("another run is still working")
+            return
+        try:
+            main(fast)
+        except Exception as e:  # noqa: BLE001 - reported on the site and as an issue
+            traceback.print_exc()
+            daily.announce({"ok": False, "as_of": daily.state().get("published") or "never", "at": pd.Timestamp.now(daily.NPT).isoformat(timespec="minutes"),
+                            "message": f"The weekly strategy tests failed ({type(e).__name__}: {e})"[:400] + ". Prices still update; the badges are from the last good test."})
+            sys.exit(1)
+        daily.run(argparse.Namespace(now=True, no_push=False, rehearse_failure=False))
+
+
 if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "8")
-    main(fast="--fast" in sys.argv)
+    main(fast="--fast" in sys.argv) if "--only" in sys.argv else job(fast="--fast" in sys.argv)
