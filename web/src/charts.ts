@@ -7,6 +7,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import {
   CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, HistogramSeries, type IChartApi, type IPrimitivePaneRenderer, type ISeriesApi, type ISeriesPrimitive,
   type SeriesAttachedParameter, LineSeries, LineStyle, type SeriesMarker, type Time,
+  PriceScaleMode,
 } from "lightweight-charts";
 import { day, h, iso, num, ok, price, type Range, rangeStart, short, state } from "./core";
 import type { Bars, Num } from "./data";
@@ -53,7 +54,12 @@ export const axis = (o: Option = {}): Option => ({
   axisLabel: { color: css("--ink2"), fontSize: 11, hideOverlap: true, ...((o.axisLabel as Option) ?? {}) },
 });
 export const valueAxis = (o: Option = {}): Option => axis({ type: "value", splitLine: { show: true, lineStyle: { color: css("--line"), width: 1 } }, ...o });
-export const dateAxis = (t: number[], o: Option = {}): Option => axis({ type: "category", data: t, boundaryGap: false, axisLine: { show: true, lineStyle: { color: css("--line2") } }, ...o, axisLabel: { formatter: (v: string) => day(+v, false), showMinLabel: true, ...((o.axisLabel as Option) ?? {}) } });
+/** Day and month on a short axis, month and year past 14 months, one label a year past 30 months. */
+export const dateAxis = (t: number[], o: Option = {}): Option => {
+  const m = (d: number) => Math.floor(d / 1e4) * 12 + Math.floor((d % 1e4) / 100), span = t.length ? m(t[t.length - 1]) - m(t[0]) : 0;
+  const lab: Option = span > 30 ? yearly(t).axisLabel : { showMinLabel: true, formatter: (v: string) => { const [d, mon, y] = day(+v).split(" "); return span > 14 ? `${mon} ${y}` : `${d} ${mon}`; } };
+  return axis({ type: "category", data: t, boundaryGap: false, axisLine: { show: true, lineStyle: { color: css("--line2") } }, ...o, axisLabel: { ...lab, ...((o.axisLabel as Option) ?? {}) } });
+};
 export const line = (name: string, data: Num[], color: string, o: Option = {}): Option => ({ name, type: "line", data, showSymbol: false, lineStyle: { width: 2, color, cap: "round", join: "round" }, itemStyle: { color }, emphasis: { disabled: true }, ...o });
 /** Room at both ends of a two-sided bar chart for the value labels. */
 export const room = (v: Num[], k = 0.26) => { const x = v.filter(ok), lo = Math.min(0, ...x), hi = Math.max(0, ...x), p = (hi - lo || 1) * k; return { min: lo < 0 ? lo - p : 0, max: hi > 0 ? hi + p : 0 }; };
@@ -117,7 +123,8 @@ export function candles(el: HTMLElement, b: B, o: CandleOpts): IChartApi {
   const vol = chart.addSeries(HistogramSeries, { priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false, priceFormat: { type: "volume" } });
   vol.setData(T.map((time, i) => ({ time, value: b.v[i] ?? 0, color: fade(b.c[i] >= b.o[i] ? up : down, 0.36) })));
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.83, bottom: 0 } });
-  main.priceScale().applyOptions({ scaleMargins: { top: 0.09, bottom: 0.2 } });
+  // over many years equal distances should mean equal percentages
+  main.priceScale().applyOptions({ scaleMargins: { top: 0.09, bottom: 0.2 }, mode: o.range === "5Y" || o.range === "All" ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal });
 
   const add = (v: Num[], color: string, pane = 0, extra = {}) => { const s = chart.addSeries(LineSeries, { color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...extra }, pane); s.setData(pts(v)); return s; };
   for (const [, v, c] of o.averages ?? []) add(v, c);
@@ -183,7 +190,10 @@ export function candles(el: HTMLElement, b: B, o: CandleOpts): IChartApi {
     names.push(["MACD", (i) => num(b.macd![i], 1)]);
     pane++;
   }
-  chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 5 : 1.2));
+  chart.panes().forEach((p, i) => {
+    p.setStretchFactor(i === 0 ? 5 : 1.2);
+    if (i > 0) chart.priceScale("right", i).applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });      // only prices use the log scale
+  });
 
   // legend that follows the crosshair
   const box = h("div", { class: "note num", style: "position:absolute;left:4px;top:0;z-index:3;pointer-events:none;display:flex;flex-wrap:wrap;gap:1px 12px;max-width:calc(100% - 70px);font-size:12px" });

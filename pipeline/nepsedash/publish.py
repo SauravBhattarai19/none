@@ -179,7 +179,7 @@ def strength_gauge(m, index):
 def regime_now(ic, first):
     lab = marketmodels.label(ic)
     change = np.flatnonzero((lab != lab.shift()).to_numpy())[-1]
-    h = lab.tail(1200)
+    h = lab.iloc[200:]                          # the 200-day average needs 200 sessions
     return {"label": lab.iloc[-1], "since": lab.index[change], "history": {"t": ymd(h.index), "v": h.map({"bull": 1, "sideways": 0, "bear": -1}).tolist()},
             "after20": marketmodels.after(ic, lab, pd.Timestamp(first))}
 

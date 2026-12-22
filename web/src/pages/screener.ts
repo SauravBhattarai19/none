@@ -87,7 +87,7 @@ export async function screener(root: HTMLElement) {
     if (chart) chart.setOption({ ...opt(), animationDuration: 250 }, { notMerge: true });
     else chart = plot(sc.body, opt, { click: (p) => { if (p.data.r) location.hash = `#/stock/${p.data.r.s}`; } });
   }
-  const pickAxis = (a: "x" | "y") => h("select", { class: "field", style: "width:auto;padding:3px 6px;font-size:12px", "aria-label": `${a === "x" ? "Horizontal" : "Vertical"} axis`, onchange: (e: Event) => { q[a] = (e.target as HTMLSelectElement).value; update(); } }, METRICS.map((m) => h("option", { value: m.k, selected: q[a] === m.k }, m.label)));
+  const pickAxis = (a: "x" | "y") => h("select", { class: "field", style: "width:auto;min-width:0;flex:0 1 auto;padding:3px 6px;font-size:12px", "aria-label": `${a === "x" ? "Horizontal" : "Vertical"} axis`, onchange: (e: Event) => { q[a] = (e.target as HTMLSelectElement).value; update(); } }, METRICS.map((m) => h("option", { value: m.k, selected: q[a] === m.k }, m.label)));
   const head = sc.el.querySelector("header")!;
   const axes = () => { head.querySelector(".right")?.remove(); head.append(h("div", { class: "right" }, pickAxis("y"), h("span", { class: "note" }, "against"), pickAxis("x"))); };
   chips.addEventListener("click", () => queueMicrotask(axes));

@@ -51,12 +51,12 @@ export async function market(root: HTMLElement) {
   const s = st.rows.filter((r) => r.liq && ok(r.ret[ri])).sort((a, b) => (b.ret[ri] as number) - (a.ret[ri] as number));
   const pickd = s.length > 16 ? [...s.slice(0, 8), ...s.slice(-8)] : s;
   if (pickd.length) plot(mv.body, () => ({ grid: { left: 74, right: 4, top: 4, bottom: 4 }, tooltip: { ...tipStyle(), formatter: (p: any) => `<b>${p.name}</b> ${esc(pickd[p.dataIndex].n)}<br>${pct(p.value)} to Rs ${price(pickd[p.dataIndex].p)}` },
-    xAxis: valueAxis({ show: false, ...room(pickd.map((r) => r.ret[ri]), 0.2) }), yAxis: axis({ type: "category", inverse: true, data: pickd.map((r) => r.s), axisLabel: { color: css("--ink"), fontWeight: 600, fontSize: 12 } }),
-    series: [{ type: "bar", barMaxWidth: 15, data: pickd.map((r) => ({ value: r.ret[ri], itemStyle: { color: css((r.ret[ri] as number) >= 0 ? "--up" : "--down"), borderRadius: (r.ret[ri] as number) >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] }, label: { position: (r.ret[ri] as number) >= 0 ? "right" : "left" } })), label: { show: true, color: css("--ink"), fontSize: 11, formatter: (p: any) => pct(p.value) } }] }), { click: (p) => { location.hash = `#/stock/${p.name}`; } });
+    xAxis: valueAxis({ show: false, ...room(pickd.map((r) => r.ret[ri]), (s[0].ret[ri] as number) >= 10 ? 0.3 : 0.2) }), yAxis: axis({ type: "category", inverse: true, data: pickd.map((r) => r.s), axisLabel: { color: css("--ink"), fontWeight: 600, fontSize: 12 } }),
+    series: [{ type: "bar", barMaxWidth: 15, data: pickd.map((r) => ({ value: r.ret[ri], itemStyle: { color: css((r.ret[ri] as number) >= 0 ? "--up" : "--down"), borderRadius: (r.ret[ri] as number) >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] }, label: { position: (r.ret[ri] as number) >= 0 ? "right" : "left" } })), label: { show: true, color: css("--ink"), fontSize: 11, formatter: (p: any) => pct(p.value, Math.abs(p.value) >= 10 ? 0 : 1) } }] }), { click: (p) => { location.hash = `#/stock/${p.name}`; } });
 
   // ---- sector rotation
   const R = m.rrg[state.tf], names = Object.keys(R);
-  const rr = card("Sector rotation", 6, { height: 420, note: `${TF_NAME[state.tf]}, against NEPSE`, info: "Right: stronger than NEPSE. Up: getting stronger. Sectors usually travel clockwise: improving, leading, weakening, lagging. The tail shows the last eight steps." });
+  const rr = card("Sector rotation", 6, { height: 420, note: `${TF_NAME[state.tf]}, against NEPSE`, info: "Right: stronger than NEPSE. Up: getting stronger. Sectors usually travel clockwise: improving, leading, weakening, lagging. The tail shows where each sector came from." });
   grid.append(rr.el);
   if (!names.length) rr.body.append(empty("Not enough history for this timeframe."));
   else {
@@ -68,7 +68,7 @@ export async function market(root: HTMLElement) {
     plot(rr.body, () => ({ grid: { left: 6, right: 6, top: 6, bottom: 6 }, tooltip: { ...tipStyle(), formatter: (p: any) => (p.seriesName ? `<b>${esc(p.seriesName)}</b><br>${quad(R[p.seriesName].at(-1)![0], R[p.seriesName].at(-1)![1])}` : "") },
       xAxis: valueAxis({ min: x0, max: x1, show: false }), yAxis: valueAxis({ min: y0, max: y1, show: false }),
       series: [{ type: "scatter", data: [], silent: true, markArea: { silent: true, data: [area("Leading", 100, x1, 100, y1, "insideTopRight"), area("Weakening", 100, x1, y0, 100, "insideBottomRight"), area("Lagging", x0, 100, y0, 100, "insideBottomLeft"), area("Improving", x0, 100, 100, y1, "insideTopLeft")] } },
-        ...names.map((n) => { const [a, b] = R[n].at(-1)!, c = css(Q[quad(a, b)]), k = R[n].length - 1; return { name: n, type: "line", smooth: 0.35, data: R[n].map((p, i) => ({ value: p, symbolSize: i === k ? 12 : 3 })), symbol: "circle", showSymbol: true, lineStyle: { width: 2, color: fade(c, 0.5) }, itemStyle: { color: c, borderColor: css("--surface"), borderWidth: 1.5 }, endLabel: { show: true, formatter: n, color: css("--ink"), fontSize: 11.5, fontWeight: 600, distance: 7 }, labelLayout: { hideOverlap: false, moveOverlap: "shiftY" }, emphasis: { focus: "series" } }; })] }));
+        ...names.map((n) => { const [a, b] = R[n].at(-1)!, c = css(Q[quad(a, b)]), k = R[n].length - 1; return { name: n, type: "line", smooth: 0.35, data: R[n].map((p, i) => ({ value: p, symbolSize: i === k ? 12 : 3, label: i === k ? { show: true, formatter: n, position: a > x1 - 0.36 * ex ? "left" : "right", color: css("--ink"), fontSize: 11.5, fontWeight: 600, distance: 7 } : { show: false } })), symbol: "circle", showSymbol: true, lineStyle: { width: 2, color: fade(c, 0.5) }, itemStyle: { color: c, borderColor: css("--surface"), borderWidth: 1.5 }, labelLayout: { hideOverlap: false, moveOverlap: "shiftY" }, emphasis: { focus: "series" } }; })] }));
   }
 
   // ---- monthly sector heatmap

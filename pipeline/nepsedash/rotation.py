@@ -42,7 +42,10 @@ def sector_prices(cal):
     return p.where(p > 0)
 
 
-def rrg(p, bench, tf, trail=8):
+TRAIL = {"D": 8, "W": 6, "M": 4}         # steps drawn behind each sector
+
+
+def rrg(p, bench, tf):
     key = bars.period_key(p.index, tf)
     q, b = p.groupby(key).last(), bench.groupby(key).last()
     n = WINDOW[tf]
@@ -52,7 +55,7 @@ def rrg(p, bench, tf, trail=8):
     mom = 100 + z(ratio.diff(max(1, n // 10))).ewm(span=3).mean()
     out = {}
     for s in q:
-        t = pd.concat([ratio[s], mom[s]], axis=1).dropna().tail(trail)
+        t = pd.concat([ratio[s], mom[s]], axis=1).dropna().tail(TRAIL[tf])
         if len(t):
             out[s] = [[round(float(a), 3), round(float(c), 3)] for a, c in t.to_numpy()]
     return out
