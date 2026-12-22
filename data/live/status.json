@@ -1,6 +1,6 @@
 {
- "ok": true,
+ "ok": false,
  "as_of": "2026-12-22",
- "at": "2026-12-22T15:30+05:45",
- "message": "Updated; today's broker trades are not out yet"
+ "at": "2026-12-22T15:33+05:45",
+ "message": "rehearsal: this is a test of the failure alarm"
 }
