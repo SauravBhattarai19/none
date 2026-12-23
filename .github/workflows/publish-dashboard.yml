@@ -23,17 +23,31 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.pages.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: site
       - run: rm -rf .git
+      # The attempt number in the name keeps "Re-run" working: a re-run keeps the earlier attempt's
+      # artifact, and deploy-pages refuses to choose between two of the same name.
       - uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: .
       - id: pages
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      # GitHub sometimes doesn't list an artifact seconds after its upload: wait and try once more.
+      - if: steps.pages.outcome == 'failure'
+        run: sleep 45
+      - id: again
+        if: steps.pages.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   alarm:
     runs-on: ubuntu-24.04
